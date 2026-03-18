@@ -87,7 +87,7 @@ Current shortcuts:
 - `Ctrl+S`: save current file
 - `Ctrl+N`: next open buffer
 - `Ctrl+P`: previous open buffer
-- `Ctrl+W`: close current file
+- `Ctrl+Shift+W`: close current file
 - `Ctrl+B`: show or hide terminal
 - `Ctrl+R`: reload file tree
 - `Ctrl+Q`: quit the app
@@ -139,7 +139,7 @@ Use:
 
 - `Ctrl+N` for the next buffer
 - `Ctrl+P` for the previous buffer
-- `Ctrl+W` to close the current buffer
+- `Ctrl+Shift+W` to close the current buffer
 
 ## Opening A Different Folder
 
