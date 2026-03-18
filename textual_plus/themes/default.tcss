@@ -11,6 +11,11 @@ Screen {
     height: 1fr;
 }
 
+#main-pane {
+    width: 1fr;
+    height: 1fr;
+}
+
 #file-tree {
     width: 32;
     min-width: 24;
@@ -46,6 +51,16 @@ Screen {
     border: solid #3dbb7a;
     background: #08110d;
     color: #cff7df;
+}
+
+#terminal-tabs {
+    height: 1;
+    color: #cff7df;
+    background: #113221;
+}
+
+#terminal-display {
+    height: 1fr;
 }
 
 #status-bar {

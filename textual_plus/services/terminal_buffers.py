@@ -1,0 +1,18 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from textual_plus.services.terminal_session import TerminalSession
+
+
+@dataclass(slots=True)
+class TerminalBuffer:
+    name: str
+    session: TerminalSession
+    exited_code: int | None = None
+
+    @property
+    def display_name(self) -> str:
+        if self.exited_code is None:
+            return self.name
+        return f"{self.name}*"

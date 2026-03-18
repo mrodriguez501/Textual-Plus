@@ -83,11 +83,15 @@ Current shortcuts:
 
 - `Ctrl+O`: focus file tree
 - `Ctrl+E`: focus editor
-- `Ctrl+T`: focus terminal
+- `Ctrl+T`: toggle terminal fullscreen and focus terminal
 - `Ctrl+S`: save current file
 - `Ctrl+N`: next open buffer
 - `Ctrl+P`: previous open buffer
-- `Ctrl+Shift+W`: close current file
+- `F3`: close current file
+- `F2`: new terminal tab
+- `F4`: next terminal tab
+- `F5`: previous terminal tab
+- `F6`: close current terminal tab
 - `Ctrl+B`: show or hide terminal
 - `Ctrl+R`: reload file tree
 - `Ctrl+Q`: quit the app
@@ -139,7 +143,7 @@ Use:
 
 - `Ctrl+N` for the next buffer
 - `Ctrl+P` for the previous buffer
-- `Ctrl+Shift+W` to close the current buffer
+- `F3` to close the current buffer
 
 ## Opening A Different Folder
 
@@ -176,7 +180,30 @@ To focus the terminal:
 Ctrl+T
 ```
 
-The bottom pane starts a real shell session in the workspace directory you launched the app with.
+`Ctrl+T` toggles the terminal between its normal bottom pane and a fullscreen mode that takes over the main editor area.
+
+The terminal now supports multiple terminal tabs.
+
+Use:
+
+- `F2` to open a new terminal tab
+- `F4` for the next terminal tab
+- `F5` for the previous terminal tab
+- `F6` to close the current terminal tab
+
+To return to the editor layout:
+
+```text
+Ctrl+E
+```
+
+You can also return to the file tree with:
+
+```text
+Ctrl+O
+```
+
+The pane starts a real shell session in the workspace directory you launched the app with.
 
 That means:
 

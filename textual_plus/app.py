@@ -27,19 +27,27 @@ class TextualPlusApp(App):
         self.workspace = WorkspaceState(root=config.workspace)
         self._workspace_watcher: WorkspaceWatcher | None = None
         self._tree_refresh_pending = False
+        self._terminal_fullscreen = False
 
     def compose(self) -> ComposeResult:
         yield Vertical(
             Horizontal(
                 FileTree(self.config.workspace),
-                EditorView(),
+                Vertical(
+                    EditorView(),
+                    TerminalPane(self.config.workspace, scrollback=self.config.terminal_scrollback),
+                    id="main-pane",
+                ),
                 id="top-pane",
             ),
-            TerminalPane(self.config.workspace, scrollback=self.config.terminal_scrollback),
             StatusBar(id="status-bar"),
             id="app-shell",
         )
         yield Footer()
+
+    @property
+    def top_pane(self) -> Horizontal:
+        return self.query_one("#top-pane", Horizontal)
 
     @property
     def file_tree(self) -> FileTree:
@@ -92,16 +100,22 @@ class TextualPlusApp(App):
         self.editor_view.save_current()
 
     def action_focus_tree(self) -> None:
+        self._set_terminal_fullscreen(False)
         self.file_tree.focus()
         self.status_bar.set_status("Focus: file tree")
 
     def action_focus_editor(self) -> None:
+        self._set_terminal_fullscreen(False)
         self.editor_view.focus_editor()
         self.status_bar.set_status("Focus: editor")
 
     def action_focus_terminal(self) -> None:
+        self._set_terminal_fullscreen(not self._terminal_fullscreen)
         self.terminal.focus()
-        self.status_bar.set_status("Focus: terminal")
+        if self._terminal_fullscreen:
+            self.status_bar.set_status("Focus: terminal fullscreen")
+        else:
+            self.status_bar.set_status("Focus: terminal")
 
     def action_next_buffer(self) -> None:
         self.editor_view.next_buffer()
@@ -114,6 +128,8 @@ class TextualPlusApp(App):
 
     def action_toggle_terminal(self) -> None:
         terminal = self.terminal
+        if terminal.display and self._terminal_fullscreen:
+            self._set_terminal_fullscreen(False)
         terminal.display = not terminal.display
         state = "shown" if terminal.display else "hidden"
         self.status_bar.set_status(f"Terminal {state}")
@@ -121,6 +137,35 @@ class TextualPlusApp(App):
     def action_reload_tree(self) -> None:
         self.file_tree.reload_root()
         self.status_bar.set_status("Reloaded file tree")
+
+    def action_new_terminal(self) -> None:
+        self.terminal.new_terminal()
+        self._set_terminal_fullscreen(True)
+        self.terminal.focus()
+        current = self.terminal.current_terminal
+        name = "terminal" if current is None else current.name
+        self.status_bar.set_status(f"Opened {name}")
+
+    def action_next_terminal(self) -> None:
+        self.terminal.next_terminal()
+        current = self.terminal.current_terminal
+        if current is not None:
+            self.status_bar.set_status(f"Terminal: {current.name}")
+
+    def action_previous_terminal(self) -> None:
+        self.terminal.previous_terminal()
+        current = self.terminal.current_terminal
+        if current is not None:
+            self.status_bar.set_status(f"Terminal: {current.name}")
+
+    def action_close_terminal(self) -> None:
+        closing = self.terminal.current_terminal
+        self.terminal.close_current_terminal()
+        current = self.terminal.current_terminal
+        if current is None:
+            self.status_bar.set_status("Closed terminal")
+        elif closing is not None:
+            self.status_bar.set_status(f"Closed {closing.name}; focus: {current.name}")
 
     def _request_tree_refresh(self) -> None:
         try:
@@ -137,6 +182,12 @@ class TextualPlusApp(App):
     def _reload_tree_from_watcher(self) -> None:
         self._tree_refresh_pending = False
         self.file_tree.reload_root()
+
+    def _set_terminal_fullscreen(self, enabled: bool) -> None:
+        self._terminal_fullscreen = enabled
+        self.editor_view.display = not enabled
+        self.terminal.display = True
+        self.terminal.styles.height = "1fr" if enabled else self.config.terminal_height
 
     def on_unmount(self) -> None:
         if self._workspace_watcher is not None:
