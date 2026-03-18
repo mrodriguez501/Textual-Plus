@@ -1,0 +1,2 @@
+[console_scripts]
+textual-plus = textual_plus.app:main

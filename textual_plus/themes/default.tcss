@@ -1,0 +1,54 @@
+Screen {
+    background: #11161d;
+    color: #d7e0ea;
+}
+
+#app-shell {
+    height: 1fr;
+}
+
+#top-pane {
+    height: 1fr;
+}
+
+#file-tree {
+    width: 32;
+    min-width: 24;
+    border: solid #35506b;
+    background: #0d1218;
+}
+
+#editor-pane {
+    width: 1fr;
+    border: solid #35506b;
+    background: #131a22;
+}
+
+#editor-tabs {
+    height: 1;
+    color: #c6d3df;
+    background: #1b2430;
+}
+
+#empty-state {
+    height: auto;
+    padding: 1 2;
+    color: #90a4b8;
+}
+
+#editor {
+    height: 1fr;
+}
+
+#terminal-pane {
+    height: 12;
+    border: solid #5b6e3a;
+    background: #0d120d;
+    color: #d7e0ea;
+}
+
+#status-bar {
+    height: 1;
+    background: #1b2430;
+    color: #d7e0ea;
+}

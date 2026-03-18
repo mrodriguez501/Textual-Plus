@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=69.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "textual-plus"
+version = "0.1.0"
+description = "A terminal IDE built with Textual."
+requires-python = ">=3.11"
+
+[project.scripts]
+textual-plus = "textual_plus.app:main"
+
+[tool.setuptools]
+include-package-data = true
+
+[tool.setuptools.packages.find]
+include = ["textual_plus*"]
+
+[tool.setuptools.package-data]
+textual_plus = ["themes/*.tcss"]
