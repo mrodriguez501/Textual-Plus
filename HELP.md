@@ -4,6 +4,8 @@ This document describes how to use the current version of Textual_plus.
 
 ## Launching The App
 
+After installation, you can launch Textual_plus from any directory.
+
 Open the app on the current directory:
 
 ```bash
@@ -20,6 +22,49 @@ Example:
 
 ```bash
 textual-plus ~/Desktop/Textual_plus
+```
+
+Shortcut alias:
+
+```bash
+tp
+tp ~/Desktop/Textual_plus
+```
+
+## Installation
+
+Run the installer from the project root:
+
+```bash
+./install_textual_plus.sh
+```
+
+The installer will:
+
+- create a local virtual environment in `.venv`
+- install Python dependencies
+- install the package in editable mode
+- create launchers at `~/.local/bin/textual-plus` and `~/.local/bin/tp`
+- add `~/.local/bin` to your shell `PATH`
+- add `alias tp="textual-plus"` to your shell profile
+
+The installer updates your shell profile automatically. On bash this is typically `~/.bashrc` or `~/.bash_profile`. On zsh it is typically `~/.zshrc`.
+
+After installation, reload your shell:
+
+```bash
+source ~/.bashrc
+```
+
+If your shell uses a different profile, source that file instead.
+
+You can then run:
+
+```bash
+textual-plus
+textual-plus /path/to/project
+tp
+tp /path/to/project
 ```
 
 ## Current Layout
@@ -115,6 +160,12 @@ If `textual-plus` is not in your shell `PATH`, use the full launcher path:
 
 ```bash
 /Users/mrod50/.local/bin/textual-plus ~/Projects/my-app
+```
+
+You can also use the shortcut launcher directly:
+
+```bash
+/Users/mrod50/.local/bin/tp ~/Projects/my-app
 ```
 
 ## Using The Embedded Terminal

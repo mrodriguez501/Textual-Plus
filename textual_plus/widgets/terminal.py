@@ -24,6 +24,13 @@ KEY_MAP = {
 }
 
 
+def compute_terminal_dimensions(size: Size, content_size: Size | None = None) -> tuple[int, int]:
+    if content_size is not None and content_size.width > 0 and content_size.height > 0:
+        return max(content_size.width, 20), max(content_size.height, 2)
+
+    return max((size.width or 80) - 2, 20), max((size.height or 12) - 2, 2)
+
+
 class TerminalPane(Static, can_focus=True):
     def __init__(self, cwd, scrollback: int = 2000) -> None:
         super().__init__(id="terminal-pane")
@@ -36,8 +43,7 @@ class TerminalPane(Static, can_focus=True):
         self.start_session()
 
     def start_session(self) -> None:
-        columns = max(self.size.width or 80, 20)
-        rows = max(self.size.height or 12, 2)
+        columns, rows = self._terminal_dimensions()
         self.session = TerminalSession(self.cwd, scrollback=self.scrollback)
         self.session.start(
             columns=columns,
@@ -69,8 +75,8 @@ class TerminalPane(Static, can_focus=True):
     def on_resize(self, event) -> None:
         if self.session is None:
             return
-        size: Size = event.size
-        self.session.resize(size.width, size.height)
+        columns, rows = self._terminal_dimensions(event.size)
+        self.session.resize(columns, rows)
         self.refresh()
 
     def on_key(self, event) -> None:
@@ -99,3 +105,7 @@ class TerminalPane(Static, can_focus=True):
         if self.session is not None:
             self.session.close()
 
+    def _terminal_dimensions(self, size: Size | None = None) -> tuple[int, int]:
+        current_size = size or self.size
+        content_size = getattr(self, "content_size", None)
+        return compute_terminal_dimensions(current_size, content_size)
