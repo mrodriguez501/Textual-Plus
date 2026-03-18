@@ -1,0 +1,143 @@
+# Textual Plus
+
+Textual Plus is a terminal IDE built with Python and [Textual](https://textual.textualize.io/).
+
+It provides:
+
+- a file tree on the left
+- a code editor in the main pane
+- an embedded terminal with multiple terminal tabs
+- keyboard-driven navigation and editing
+
+## Current Features
+
+- Workspace file tree
+- Open and edit text files
+- Syntax highlighting through Textual syntax support
+- Multiple editor buffers
+- Embedded terminal with multiple terminal tabs
+- Terminal zoom inside the editor area
+- Auto-refreshing file tree when files are created, deleted, or renamed
+
+## Requirements
+
+- Python 3.11+
+- macOS or Linux shell environment recommended
+
+## Installation
+
+Clone the repo and run the installer from the project root:
+
+```bash
+git clone git@github.com:mrodriguez501/Textual-Plus.git
+cd Textual-Plus
+./install_textual_plus.sh
+```
+
+The installer will:
+
+- create a local virtual environment in `.venv`
+- install dependencies
+- install the package
+- create launchers in `~/.local/bin`
+- add `~/.local/bin` to your shell `PATH`
+- add `alias tp="textual-plus"` to your shell profile
+
+After installation, reload your shell:
+
+```bash
+source ~/.bashrc
+```
+
+If you use a different shell profile, source that file instead.
+
+## Launching
+
+Open the current directory:
+
+```bash
+textual-plus
+```
+
+Open a specific directory:
+
+```bash
+textual-plus /path/to/project
+```
+
+Shortcut alias:
+
+```bash
+tp
+tp /path/to/project
+```
+
+## Basic Usage
+
+Layout:
+
+- Left pane: file tree
+- Right pane: editor and terminal area
+- Bottom/status area: status bar and footer shortcuts
+
+Basic workflow:
+
+1. Launch Textual Plus on a project folder.
+2. Press `Ctrl+O` to focus the file tree.
+3. Select a file to open it.
+4. Press `Ctrl+E` to edit.
+5. Press `Ctrl+S` to save.
+6. Press `Ctrl+T` to zoom the terminal into the editor area.
+
+## Keyboard Shortcuts
+
+- `Ctrl+O`: focus file tree
+- `Ctrl+E`: focus editor
+- `Ctrl+T`: toggle terminal zoom and focus terminal
+- `Ctrl+S`: save current file
+- `Ctrl+N`: next file tab
+- `Ctrl+P`: previous file tab
+- `F3`: close current file
+- `F2`: open a new terminal tab
+- `F4`: next terminal tab
+- `F5`: previous terminal tab
+- `F6`: close current terminal tab
+- `Ctrl+B`: show or hide terminal
+- `Ctrl+R`: reload file tree
+- `Ctrl+Q`: quit
+
+## Terminal Usage
+
+The embedded terminal starts in the workspace directory you opened.
+
+Terminal features:
+
+- multiple terminal tabs
+- terminal zoom inside the editor area
+- return to editor with `Ctrl+E`
+- return to tree with `Ctrl+O`
+
+## Development
+
+Run from source:
+
+```bash
+python3 -m textual_plus
+```
+
+Build a release bundle:
+
+```bash
+./scripts/package_release.sh
+```
+
+## Current Limitations
+
+- No save-as flow yet
+- No unsaved-changes prompt on quit
+- No in-app folder switcher yet
+- Terminal workflows still need more real-world testing
+
+## License
+
+Add a license file if you plan to distribute the project publicly.
