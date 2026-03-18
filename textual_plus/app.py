@@ -73,6 +73,7 @@ class TextualPlusApp(App):
 
     def on_editor_view_buffer_activated(self, event: EditorView.BufferActivated) -> None:
         buffer = event.buffer
+        self.file_tree.set_active_path(buffer.path)
         if buffer.path is not None:
             self.workspace.remember(buffer.path)
             self.status_bar.set_status(f"Editing: {buffer.path}")

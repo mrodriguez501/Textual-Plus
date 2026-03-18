@@ -9,3 +9,7 @@ def test_detects_python() -> None:
 
 def test_detects_tsx() -> None:
     assert detect_language(Path("App.tsx")) == "tsx"
+
+
+def test_detects_php() -> None:
+    assert detect_language(Path("index.php")) == "php"

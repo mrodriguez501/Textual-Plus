@@ -31,6 +31,36 @@ def compute_terminal_dimensions(size: Size, content_size: Size | None = None) ->
     return max((size.width or 80) - 2, 20), max((size.height or 12) - 2, 2)
 
 
+def render_terminal_text(
+    lines: list[str],
+    cursor_x: int | None = None,
+    cursor_y: int | None = None,
+) -> Text:
+    if not lines:
+        lines = [""]
+
+    rendered = Text()
+
+    for row, line in enumerate(lines):
+        if row:
+            rendered.append("\n")
+
+        if cursor_x is None or cursor_y is None or row != cursor_y:
+            rendered.append(line)
+            continue
+
+        padded_line = line
+        if cursor_x >= len(padded_line):
+            padded_line = padded_line.ljust(cursor_x + 1)
+
+        rendered.append(padded_line[:cursor_x])
+        cursor_cell = padded_line[cursor_x] if cursor_x < len(padded_line) else " "
+        rendered.append(cursor_cell, style="bold #0b1014 on #66d9ef")
+        rendered.append(padded_line[cursor_x + 1 :])
+
+    return rendered
+
+
 class TerminalPane(Static, can_focus=True):
     def __init__(self, cwd, scrollback: int = 2000) -> None:
         super().__init__(id="terminal-pane")
@@ -67,10 +97,14 @@ class TerminalPane(Static, can_focus=True):
         if self.session is None or self.session.screen is None:
             return Text(" starting terminal... ")
 
-        lines = [line.rstrip() for line in self.session.screen.display]
-        if not lines:
-            lines = [""]
-        return Text("\n".join(lines))
+        screen = self.session.screen
+        cursor = getattr(screen, "cursor", None)
+        lines = [line.rstrip() for line in screen.display]
+        return render_terminal_text(
+            lines,
+            getattr(cursor, "x", None),
+            getattr(cursor, "y", None),
+        )
 
     def on_resize(self, event) -> None:
         if self.session is None:

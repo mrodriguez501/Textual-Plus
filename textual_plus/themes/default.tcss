@@ -1,5 +1,5 @@
 Screen {
-    background: #11161d;
+    background: #0f141b;
     color: #d7e0ea;
 }
 
@@ -14,20 +14,21 @@ Screen {
 #file-tree {
     width: 32;
     min-width: 24;
-    border: solid #35506b;
-    background: #0d1218;
+    border: solid #3b5b84;
+    background: #0c1117;
+    color: #c7d7eb;
 }
 
 #editor-pane {
     width: 1fr;
     border: solid #35506b;
-    background: #131a22;
+    background: #111923;
 }
 
 #editor-tabs {
     height: 1;
-    color: #c6d3df;
-    background: #1b2430;
+    color: #d8e4ef;
+    background: #17212c;
 }
 
 #empty-state {
@@ -42,13 +43,13 @@ Screen {
 
 #terminal-pane {
     height: 12;
-    border: solid #5b6e3a;
-    background: #0d120d;
-    color: #d7e0ea;
+    border: solid #3dbb7a;
+    background: #08110d;
+    color: #cff7df;
 }
 
 #status-bar {
     height: 1;
-    background: #1b2430;
+    background: #17212c;
     color: #d7e0ea;
 }

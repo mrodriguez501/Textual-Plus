@@ -5,7 +5,7 @@ BINDINGS = [
     ("ctrl+t", "focus_terminal", "Terminal"),
     ("ctrl+n", "next_buffer", "Next Tab"),
     ("ctrl+p", "previous_buffer", "Prev Tab"),
-    ("ctrl+w", "close_buffer", "Close Tab"),
+    ("ctrl+w", "close_buffer", "Close File"),
     ("ctrl+b", "toggle_terminal", "Toggle Terminal"),
     ("ctrl+r", "reload_tree", "Reload Tree"),
     ("ctrl+q", "quit", "Quit"),
