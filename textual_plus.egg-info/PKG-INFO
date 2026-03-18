@@ -1,5 +1,0 @@
-Metadata-Version: 2.4
-Name: textual-plus
-Version: 0.1.0
-Summary: A terminal IDE built with Textual.
-Requires-Python: >=3.11

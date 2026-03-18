@@ -6,6 +6,14 @@ VENV_DIR="$ROOT_DIR/.venv"
 BIN_DIR="${HOME}/.local/bin"
 LAUNCHER_PATH="${BIN_DIR}/textual-plus"
 TP_LAUNCHER_PATH="${BIN_DIR}/tp"
+WHEEL_PATH=""
+
+for candidate in "$ROOT_DIR"/textual_plus-*.whl; do
+    if [[ -f "$candidate" ]]; then
+        WHEEL_PATH="$candidate"
+        break
+    fi
+done
 
 detect_shell_profile() {
     if [[ -n "${ZSH_VERSION:-}" ]] || [[ "${SHELL:-}" == */zsh ]]; then
@@ -37,10 +45,19 @@ ensure_line_in_file() {
     fi
 }
 
+install_package() {
+    if [[ -n "$WHEEL_PATH" ]]; then
+        "$VENV_DIR/bin/pip" install "$WHEEL_PATH"
+        return
+    fi
+
+    "$VENV_DIR/bin/pip" install -r "$ROOT_DIR/requirements.txt"
+    "$VENV_DIR/bin/pip" install -e "$ROOT_DIR"
+}
+
 python3 -m venv "$VENV_DIR"
 "$VENV_DIR/bin/python" -m pip install --upgrade pip
-"$VENV_DIR/bin/pip" install -r "$ROOT_DIR/requirements.txt"
-"$VENV_DIR/bin/pip" install -e "$ROOT_DIR"
+install_package
 
 mkdir -p "$BIN_DIR"
 
@@ -67,6 +84,11 @@ ensure_line_in_file "alias tp=\"textual-plus\"" "$PROFILE_PATH"
 printf '\nInstalled launcher: %s\n' "$LAUNCHER_PATH"
 printf 'Installed shortcut: %s\n' "$TP_LAUNCHER_PATH"
 printf 'Updated shell profile: %s\n' "$PROFILE_PATH"
+if [[ -n "$WHEEL_PATH" ]]; then
+    printf 'Installed package source: %s\n' "$WHEEL_PATH"
+else
+    printf 'Installed package source: editable checkout at %s\n' "$ROOT_DIR"
+fi
 
 if [[ ":${PATH}:" == *":${BIN_DIR}:"* ]]; then
     printf 'PATH already includes %s for this shell session.\n' "$BIN_DIR"
