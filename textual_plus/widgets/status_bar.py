@@ -11,13 +11,13 @@ class StatusBar(Static):
 
     def set_status(self, text: str) -> None:
         self._status_text = text
-        self._render()
+        self._refresh_content()
 
     def set_diagnostics(self, text: str | None) -> None:
         self._diagnostic_text = text
-        self._render()
+        self._refresh_content()
 
-    def _render(self) -> None:
+    def _refresh_content(self) -> None:
         message = self._status_text
         if self._diagnostic_text:
             if message:

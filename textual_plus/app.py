@@ -9,7 +9,7 @@ from textual.widgets import Footer
 
 from textual_plus.config import AppConfig, resolve_workspace
 from textual_plus.keymap import BINDINGS
-from textual_plus.services.app_controller import AppController
+from textual_plus.services.app_controller import AppController, relative_workspace_path
 from textual_plus.services.diagnostics import AppDiagnostics, DiagnosticRecord
 from textual_plus.services.file_watcher import WorkspaceWatcher
 from textual_plus.services.workspace import WorkspaceState

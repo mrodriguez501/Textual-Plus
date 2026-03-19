@@ -123,11 +123,23 @@ class TerminalSession:
     def close(self) -> None:
         self._alive = False
         self.state = "closing"
-        if self.process is not None and not self.process.closed:
-            try:
-                self.process.close(force=True)
-            except Exception:
-                pass
+        process = self.process
+        self.process = None
+        if process is not None and not process.closed:
+            closer = threading.Thread(
+                target=self._close_process,
+                args=(process,),
+                daemon=True,
+                name=f"terminal-close:{self.cwd}",
+            )
+            closer.start()
+            closer.join(timeout=0.5)
         if self._reader is not None and self._reader.is_alive():
             self._reader.join(timeout=0.5)
         self.state = "closed"
+
+    def _close_process(self, process: PtyProcessUnicode) -> None:
+        try:
+            process.close(force=True)
+        except Exception:
+            pass

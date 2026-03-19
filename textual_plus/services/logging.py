@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import tempfile
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
@@ -34,7 +35,7 @@ def resolve_log_dir(root: Path | None = None) -> Path:
 
 
 def build_app_logger(log_dir: Path, mirror_to_stderr: bool | None = None) -> tuple[logging.Logger, Path]:
-    log_dir.mkdir(parents=True, exist_ok=True)
+    log_dir = ensure_log_dir(log_dir)
     log_path = log_dir / "textual_plus.log"
 
     logger = logging.getLogger("textual_plus")
@@ -64,3 +65,13 @@ def build_app_logger(log_dir: Path, mirror_to_stderr: bool | None = None) -> tup
         logger.addHandler(stderr_handler)
 
     return logger, log_path
+
+
+def ensure_log_dir(log_dir: Path) -> Path:
+    try:
+        log_dir.mkdir(parents=True, exist_ok=True)
+        return log_dir
+    except OSError:
+        fallback = Path(tempfile.gettempdir()) / "textual_plus_logs"
+        fallback.mkdir(parents=True, exist_ok=True)
+        return fallback
