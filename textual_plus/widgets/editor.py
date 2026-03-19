@@ -90,9 +90,18 @@ class EditorView(Vertical):
         self._sync_from_editor()
         return any(buffer.path == path and buffer.dirty for buffer in self.buffers)
 
+    def new_file(self, path: Path | None = None, text: str = "") -> Buffer:
+        language = None if path is None else detect_language(path)
+        buffer = Buffer(path=path, text=text, language=language)
+        self.buffers.append(buffer)
+        self._switch_to(len(self.buffers) - 1)
+        self.post_message(self.EditorStatus(f"Opened new buffer: {buffer.name}"))
+        return buffer
+
     def open_path(self, path: Path) -> None:
         for index, buffer in enumerate(self.buffers):
             if buffer.path == path:
+                buffer.refresh_disk_state()
                 self._switch_to(index)
                 return
 
@@ -108,16 +117,39 @@ class EditorView(Vertical):
 
     def save_current(self) -> None:
         buffer = self.current_buffer
-        if buffer is None or buffer.path is None:
+        if buffer is None:
             self.post_message(self.EditorStatus("Nothing to save."))
             return
 
         self._sync_from_editor()
+        if buffer.path is None:
+            self.post_message(self.EditorStatus("Untitled buffer; use Save As to choose a path."))
+            return
+        error = self._save_blocker_message(buffer)
+        if error is not None:
+            self.post_message(self.EditorStatus(error))
+            self.tabs.update_tabs(self.buffers, self.current_index)
+            return
         write_text_file(buffer.path, buffer.text)
-        buffer.dirty = False
+        buffer.mark_saved()
         self.tabs.update_tabs(self.buffers, self.current_index)
         self.post_message(self.BufferSaved(buffer))
         self.post_message(self.EditorStatus(f"Saved {buffer.path.name}"))
+
+    def save_current_as(self, path: Path) -> bool:
+        buffer = self.current_buffer
+        if buffer is None:
+            self.post_message(self.EditorStatus("Nothing to save."))
+            return False
+
+        self._sync_from_editor()
+        write_text_file(path, buffer.text)
+        buffer.language = detect_language(path)
+        buffer.mark_saved(path)
+        self.tabs.update_tabs(self.buffers, self.current_index)
+        self.post_message(self.BufferSaved(buffer))
+        self.post_message(self.EditorStatus(f"Saved as {buffer.path.name}"))
+        return True
 
     def save_path(self, path: Path) -> bool:
         self._sync_from_editor()
@@ -125,13 +157,16 @@ class EditorView(Vertical):
             if buffer.path != path:
                 continue
             if buffer.path is None:
+                self.post_message(self.EditorStatus("Untitled buffer; use Save As to choose a path."))
+                return False
+            error = self._save_blocker_message(buffer)
+            if error is not None:
+                self.post_message(self.EditorStatus(error))
+                self.tabs.update_tabs(self.buffers, self.current_index)
                 return False
             write_text_file(buffer.path, buffer.text)
-            buffer.dirty = False
-            if index == self.current_index:
-                self.tabs.update_tabs(self.buffers, self.current_index)
-            else:
-                self.tabs.update_tabs(self.buffers, self.current_index)
+            buffer.mark_saved()
+            self.tabs.update_tabs(self.buffers, self.current_index)
             self.post_message(self.BufferSaved(buffer))
             self.post_message(self.EditorStatus(f"Saved {buffer.path.name}"))
             return True
@@ -140,21 +175,62 @@ class EditorView(Vertical):
     def save_dirty_buffers(self) -> int:
         self._sync_from_editor()
         saved = 0
+        skipped = 0
         for buffer in self.buffers:
-            if not buffer.dirty or buffer.path is None:
+            if not buffer.dirty:
+                continue
+            if buffer.path is None or self._save_blocker_message(buffer) is not None:
+                skipped += 1
                 continue
             write_text_file(buffer.path, buffer.text)
-            buffer.dirty = False
+            buffer.mark_saved()
             saved += 1
             self.post_message(self.BufferSaved(buffer))
         self.tabs.update_tabs(self.buffers, self.current_index)
         if saved:
             self.post_message(self.EditorStatus(f"Saved {saved} file{'s' if saved != 1 else ''}."))
+        elif skipped:
+            self.post_message(self.EditorStatus("No dirty buffers were safe to save."))
         return saved
+
+    def revert_current(self) -> bool:
+        buffer = self.current_buffer
+        if buffer is None:
+            self.post_message(self.EditorStatus("Nothing to revert."))
+            return False
+        if buffer.path is None:
+            buffer.text = buffer.saved_text
+            buffer.dirty = False
+            buffer.externally_changed = False
+            self._switch_to(self.current_index)
+            self.post_message(self.EditorStatus("Reverted untitled buffer."))
+            return True
+        if not buffer.path.exists():
+            buffer.refresh_disk_state()
+            self.tabs.update_tabs(self.buffers, self.current_index)
+            self.post_message(self.EditorStatus(f"{buffer.path.name} is missing on disk; cannot revert."))
+            return False
+        try:
+            text = read_text_file(buffer.path)
+        except ValueError as exc:
+            self.post_message(self.EditorStatus(str(exc)))
+            return False
+        buffer.text = text
+        buffer.language = detect_language(buffer.path)
+        buffer.mark_saved()
+        self._switch_to(self.current_index)
+        self.post_message(self.EditorStatus(f"Reloaded {buffer.path.name} from disk."))
+        return True
+
+    def refresh_open_buffers(self) -> None:
+        for buffer in self.buffers:
+            buffer.refresh_disk_state()
+        self.tabs.update_tabs(self.buffers, self.current_index)
 
     def close_current(self, force: bool = False) -> bool:
         if self.current_index < 0:
             return True
+        self._sync_from_editor()
         buffer = self.current_buffer
         if buffer is None:
             return True
@@ -174,6 +250,7 @@ class EditorView(Vertical):
         return True
 
     def close_path(self, path: Path, force: bool = False) -> bool:
+        self._sync_from_editor()
         for index, buffer in enumerate(self.buffers):
             if buffer.path != path:
                 continue
@@ -215,6 +292,7 @@ class EditorView(Vertical):
         self._sync_from_editor()
         self.current_index = index
         buffer = self.buffers[index]
+        buffer.refresh_disk_state()
         self._loading_buffer = True
         self.empty_state.display = False
         self.editor.display = True
@@ -253,6 +331,7 @@ class EditorView(Vertical):
             buffer.cursor_location = editor.cursor_location
         except Exception:
             pass
+        buffer.dirty = buffer.text != buffer.saved_text
 
     def _show_empty_state(self) -> None:
         self.empty_state.display = True
@@ -269,5 +348,17 @@ class EditorView(Vertical):
         if buffer is None:
             return
         self._sync_from_editor()
-        buffer.dirty = True
+        buffer.refresh_disk_state()
         self.tabs.update_tabs(self.buffers, self.current_index)
+
+    def _save_blocker_message(self, buffer: Buffer) -> str | None:
+        buffer.refresh_disk_state()
+        if buffer.path is None:
+            return "Untitled buffer; use Save As to choose a path."
+        if buffer.read_only:
+            return f"{buffer.path.name} is read-only; use Save As to write elsewhere."
+        if buffer.missing_on_disk:
+            return f"{buffer.path.name} is missing on disk; revert or Save As before saving."
+        if buffer.externally_changed:
+            return f"{buffer.path.name} changed on disk; revert or Save As before saving."
+        return None
