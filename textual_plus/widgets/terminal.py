@@ -207,6 +207,14 @@ class TerminalPane(Vertical, can_focus=True):
         self._update_tabs()
         self._refresh_display(force=True)
 
+    def on_terminal_tabs_tab_selected(self, event: TerminalTabs.TabSelected) -> None:
+        if event.index < 0 or event.index >= len(self.terminals) or event.index == self.current_index:
+            return
+        self.current_index = event.index
+        self._follow_output = True
+        self._update_tabs()
+        self._refresh_display(force=True)
+
     def close_current_terminal(self) -> None:
         if self.current_index < 0:
             return

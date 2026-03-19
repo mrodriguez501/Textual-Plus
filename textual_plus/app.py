@@ -5,8 +5,6 @@ from pathlib import Path
 
 from textual.app import App, ComposeResult
 from textual.containers import Horizontal, Vertical
-from textual.widgets import Footer
-
 from textual_plus.config import AppConfig, resolve_workspace
 from textual_plus.keymap import BINDINGS
 from textual_plus.services.app_controller import AppController, relative_workspace_path
@@ -45,6 +43,7 @@ from textual_plus.services.diagnostics import AppDiagnostics, DiagnosticRecord
 from textual_plus.services.file_watcher import WorkspaceWatcher
 from textual_plus.services.notifications import NotificationService
 from textual_plus.services.workspace import WorkspaceState
+from textual_plus.widgets.app_footer import AppFooter
 from textual_plus.widgets.editor import EditorView
 from textual_plus.widgets.file_tree import FileTree
 from textual_plus.widgets.footer_actions_menu import FooterActionsMenu
@@ -82,7 +81,7 @@ class TextualPlusApp(App):
             StatusBar(id="status-bar"),
             id="app-shell",
         )
-        yield Footer()
+        yield AppFooter()
 
     @property
     def top_pane(self) -> Horizontal:

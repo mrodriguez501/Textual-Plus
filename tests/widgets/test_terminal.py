@@ -6,6 +6,7 @@ from textual.geometry import Size
 from textual_plus.services.terminal_buffers import TerminalBuffer
 from textual_plus.services.terminal_session import TerminalSession
 from textual_plus.widgets.terminal import TerminalPane, compute_terminal_dimensions
+from textual_plus.widgets.terminal_tabs import TerminalTabs
 
 
 def test_terminal_dimensions_fall_back_to_inner_box_size() -> None:
@@ -35,6 +36,28 @@ def test_terminal_translate_key_supports_alt_sequences() -> None:
     pane = TerminalPane(Path("."))
 
     assert pane._translate_key(events.Key("alt+x", "x")) == "\x1bx"
+
+
+def test_terminal_tabs_post_selected_index_on_click() -> None:
+    tabs = TerminalTabs()
+    tabs.update_tabs(
+        [
+            TerminalBuffer(name="term 1", session=TerminalSession(Path("."))),
+            TerminalBuffer(name="term 2", session=TerminalSession(Path("."))),
+        ],
+        0,
+    )
+    messages: list[int] = []
+    tabs.post_message = lambda message: messages.append(message.index)  # type: ignore[assignment]
+
+    import asyncio
+
+    async def scenario() -> None:
+        await tabs.on_mouse_down(events.MouseDown(tabs, 11, 0, 0, 0, 1, False, False, False))
+
+    asyncio.run(scenario())
+
+    assert messages == [1]
 
 
 def test_terminal_restart_replaces_crashed_session() -> None:

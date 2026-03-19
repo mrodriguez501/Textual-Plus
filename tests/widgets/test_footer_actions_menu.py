@@ -1,10 +1,12 @@
 import asyncio
 
 from textual.widgets import OptionList
+from textual.widgets._footer import FooterKey
 
 from textual_plus.app import TextualPlusApp
 from textual_plus.config import AppConfig
 from textual_plus.keymap import BINDINGS
+from textual_plus.widgets.app_footer import AppFooter
 
 
 def test_footer_actions_menu_lists_all_shortcuts(tmp_path) -> None:
@@ -63,5 +65,31 @@ def test_footer_actions_menu_closes_on_escape(tmp_path) -> None:
             await pilot.pause(0.05)
 
             assert len(app.screen_stack) == 1
+
+    asyncio.run(scenario())
+
+
+def test_footer_shows_labels_without_shortcuts(tmp_path) -> None:
+    async def scenario() -> None:
+        app = TextualPlusApp(
+            AppConfig(workspace=tmp_path, watch_workspace=False, log_dir=tmp_path / "logs")
+        )
+        async with app.run_test(size=(80, 24)) as pilot:
+            await pilot.pause(0.05)
+
+            footer = app.query_one(AppFooter)
+            footer_items = [
+                widget
+                for widget in footer.children
+                if isinstance(widget, FooterKey) and not widget.has_class("-command-palette")
+            ]
+
+            assert sorted(widget.render().plain.strip() for widget in footer_items) == sorted([
+                "All Actions",
+                "Save",
+                "Close File",
+                "Terminal Zoom",
+                "Quit",
+            ])
 
     asyncio.run(scenario())

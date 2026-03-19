@@ -99,12 +99,12 @@ class LauncherDialog(ModalScreen[str | None]):
         options = self.query_one(OptionList)
         if event.key == "down":
             options.action_cursor_down()
-            options.scroll_to_highlight(animate=False)
+            options.scroll_to_highlight()
             event.stop()
             return
         if event.key == "up":
             options.action_cursor_up()
-            options.scroll_to_highlight(animate=False)
+            options.scroll_to_highlight()
             event.stop()
             return
         if event.key == "enter":
