@@ -36,6 +36,10 @@ class TerminalSession:
             return
 
         shell = os.environ.get("SHELL", "/bin/bash")
+        self.state = "starting"
+        if not self._validate_shell(shell):
+            on_exit(None)
+            return
         argv = [shell]
         shell_name = Path(shell).name
         if shell_name in {"bash", "zsh"}:
@@ -77,6 +81,20 @@ class TerminalSession:
             name=f"terminal-session:{self.cwd}",
         )
         self._reader.start()
+
+    def _validate_shell(self, shell: str) -> bool:
+        shell_path = Path(shell)
+        if not shell_path.exists():
+            self._alive = False
+            self.state = "crashed"
+            self.last_error = f"Configured shell does not exist: {shell}"
+            return False
+        if not os.access(shell_path, os.X_OK):
+            self._alive = False
+            self.state = "crashed"
+            self.last_error = f"Configured shell is not executable: {shell}"
+            return False
+        return True
 
     def _read_loop(
         self,
