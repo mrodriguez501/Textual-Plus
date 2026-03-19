@@ -10,8 +10,34 @@ from textual.widgets import Footer
 from textual_plus.config import AppConfig, resolve_workspace
 from textual_plus.keymap import BINDINGS
 from textual_plus.services.app_controller import AppController, relative_workspace_path
+from textual_plus.services.commands import (
+    ActivateBuffer,
+    BufferSaved,
+    CloseBuffer,
+    CloseTerminal,
+    FocusEditor,
+    FocusTerminal,
+    FocusTree,
+    NewTerminal,
+    NextBuffer,
+    NextTerminal,
+    OpenPath,
+    PreviousBuffer,
+    PreviousTerminal,
+    QuitApp,
+    ReloadTree,
+    ReloadTreeFromWatcher,
+    RequestTreeContext,
+    RequestTreeRefresh,
+    ScheduleTreeRefresh,
+    SaveFile,
+    ShowEditorStatus,
+    TreeContextAction,
+    ToggleTerminal,
+)
 from textual_plus.services.diagnostics import AppDiagnostics, DiagnosticRecord
 from textual_plus.services.file_watcher import WorkspaceWatcher
+from textual_plus.services.notifications import NotificationService
 from textual_plus.services.workspace import WorkspaceState
 from textual_plus.widgets.editor import EditorView
 from textual_plus.widgets.file_tree import FileTree
@@ -28,6 +54,7 @@ class TextualPlusApp(App):
         self.config = config
         self.workspace = WorkspaceState(root=config.workspace, extra_ignored_patterns=config.workspace_excludes)
         self.diagnostics = AppDiagnostics(config.workspace, log_dir=config.log_dir)
+        self.notifications = NotificationService(self, self.diagnostics)
         self._workspace_watcher: WorkspaceWatcher | None = None
         self._tree_refresh_pending = False
         self.controller = AppController(self)
@@ -72,10 +99,11 @@ class TextualPlusApp(App):
         self.title = "Textual_plus"
         self.sub_title = str(self.config.workspace)
         self.set_status(f"Workspace: {self.config.workspace}")
+        self.controller.startup()
         if self.config.watch_workspace:
             self._workspace_watcher = WorkspaceWatcher(
                 self.config.workspace,
-                self.controller.request_tree_refresh,
+                lambda: self.controller.dispatch(RequestTreeRefresh()),
                 should_ignore=self.workspace.should_ignore,
             )
             try:
@@ -89,73 +117,73 @@ class TextualPlusApp(App):
                 )
 
     def on_directory_tree_file_selected(self, event: FileTree.FileSelected) -> None:
-        self.controller.handle_file_selected(Path(event.path))
+        self.controller.dispatch(OpenPath(Path(event.path)))
 
     def on_file_tree_context_requested(self, event: FileTree.ContextRequested) -> None:
-        self.controller.handle_tree_context_requested(event.path)
+        self.controller.dispatch(RequestTreeContext(event.path))
 
     def on_editor_view_buffer_activated(self, event: EditorView.BufferActivated) -> None:
-        self.controller.handle_buffer_activated(event.buffer)
+        self.controller.dispatch(ActivateBuffer(event.buffer))
 
     def on_editor_view_buffer_saved(self, event: EditorView.BufferSaved) -> None:
-        self.controller.handle_buffer_saved(event.buffer)
+        self.controller.dispatch(BufferSaved(event.buffer))
 
     def on_editor_view_editor_status(self, event: EditorView.EditorStatus) -> None:
-        self.controller.handle_editor_status(event.text)
+        self.controller.dispatch(ShowEditorStatus(event.text))
 
     def action_save_file(self) -> None:
-        self.controller.save_file()
+        self.controller.dispatch(SaveFile())
 
     def action_focus_tree(self) -> None:
-        self.controller.focus_tree()
+        self.controller.dispatch(FocusTree())
 
     def action_focus_editor(self) -> None:
-        self.controller.focus_editor()
+        self.controller.dispatch(FocusEditor())
 
     def action_focus_terminal(self) -> None:
-        self.controller.focus_terminal()
+        self.controller.dispatch(FocusTerminal())
 
     def action_next_buffer(self) -> None:
-        self.controller.next_buffer()
+        self.controller.dispatch(NextBuffer())
 
     def action_previous_buffer(self) -> None:
-        self.controller.previous_buffer()
+        self.controller.dispatch(PreviousBuffer())
 
     def action_close_buffer(self) -> None:
-        self.controller.close_buffer()
+        self.controller.dispatch(CloseBuffer())
 
     def action_toggle_terminal(self) -> None:
-        self.controller.toggle_terminal()
+        self.controller.dispatch(ToggleTerminal())
 
     def action_reload_tree(self) -> None:
-        self.controller.reload_tree()
+        self.controller.dispatch(ReloadTree())
 
     def action_new_terminal(self) -> None:
-        self.controller.new_terminal()
+        self.controller.dispatch(NewTerminal())
 
     def action_next_terminal(self) -> None:
-        self.controller.next_terminal()
+        self.controller.dispatch(NextTerminal())
 
     def action_previous_terminal(self) -> None:
-        self.controller.previous_terminal()
+        self.controller.dispatch(PreviousTerminal())
 
     def action_close_terminal(self) -> None:
-        self.controller.close_terminal()
+        self.controller.dispatch(CloseTerminal())
 
     def action_quit(self) -> None:
-        self.controller.request_quit()
+        self.controller.dispatch(QuitApp())
 
     def _handle_tree_context_action(self, path: Path, action: str | None) -> None:
-        self.controller.handle_tree_context_action(path, action)
+        self.controller.dispatch(TreeContextAction(path, action))
 
     def _request_tree_refresh(self) -> None:
-        self.controller.request_tree_refresh()
+        self.controller.dispatch(RequestTreeRefresh())
 
     def _schedule_tree_refresh(self) -> None:
-        self.controller.schedule_tree_refresh()
+        self.controller.dispatch(ScheduleTreeRefresh())
 
     def _reload_tree_from_watcher(self) -> None:
-        self.controller.reload_tree_from_watcher()
+        self.controller.dispatch(ReloadTreeFromWatcher())
 
     def _reload_tree_action(self) -> None:
         self.controller.reload_tree()
@@ -194,10 +222,7 @@ class TextualPlusApp(App):
         self.controller.shutdown()
 
     def set_status(self, text: str) -> None:
-        status_bar = self._get_status_bar()
-        if status_bar is not None:
-            status_bar.set_status(text)
-        self._refresh_diagnostics_surface()
+        self.notifications.set_status(text)
 
     def report_warning(
         self,
@@ -208,13 +233,7 @@ class TextualPlusApp(App):
         path: Path | None = None,
         status_text: str | None = None,
     ) -> DiagnosticRecord:
-        record = self.diagnostics.warning(component, action, message, path=path)
-        if status_text is not None:
-            status_bar = self._get_status_bar()
-            if status_bar is not None:
-                status_bar.set_status(status_text)
-        self._refresh_diagnostics_surface()
-        return record
+        return self.notifications.warning(component, action, message, path=path, status_text=status_text)
 
     def report_exception(
         self,
@@ -226,20 +245,17 @@ class TextualPlusApp(App):
         fatal: bool = False,
         status_text: str | None = None,
     ) -> DiagnosticRecord:
-        record = self.diagnostics.exception(component, action, exc, path=path, fatal=fatal)
-        if status_text is not None:
-            status_bar = self._get_status_bar()
-            if status_bar is not None:
-                status_bar.set_status(status_text)
-        self._refresh_diagnostics_surface()
-        return record
+        return self.notifications.exception(
+            component,
+            action,
+            exc,
+            path=path,
+            fatal=fatal,
+            status_text=status_text,
+        )
 
     def _refresh_diagnostics_surface(self) -> None:
-        status_bar = self._get_status_bar()
-        if status_bar is None:
-            return
-        if hasattr(status_bar, "set_diagnostics"):
-            status_bar.set_diagnostics(self.diagnostics.summary())
+        self.notifications.refresh_diagnostics()
 
     def _get_status_bar(self) -> StatusBar | None:
         try:

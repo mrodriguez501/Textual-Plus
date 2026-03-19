@@ -4,6 +4,34 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable
 
+from textual_plus.services.commands import (
+    ActivateBuffer,
+    AppCommand,
+    BufferSaved,
+    CloseBuffer,
+    CloseTerminal,
+    CommandBus,
+    FocusEditor,
+    FocusTerminal,
+    FocusTree,
+    NewTerminal,
+    NextBuffer,
+    NextTerminal,
+    OpenPath,
+    PreviousBuffer,
+    PreviousTerminal,
+    QuitApp,
+    ReloadTree,
+    ReloadTreeFromWatcher,
+    RequestTreeContext,
+    RequestTreeRefresh,
+    RestartTerminal,
+    SaveFile,
+    ScheduleTreeRefresh,
+    ShowEditorStatus,
+    ToggleTerminal,
+    TreeContextAction,
+)
 from textual_plus.services.workspace import (
     WorkspaceState,
     create_file,
@@ -87,6 +115,15 @@ class BaseComponent:
             return False
         self.component_state.recover()
         return True
+
+    def startup(self) -> None:
+        self.component_state.recover()
+
+    def shutdown(self) -> None:
+        return
+
+    def recover_component(self) -> None:
+        self.component_state.recover()
 
 
 class TreeComponent(BaseComponent):
@@ -306,21 +343,56 @@ class AppController:
         self.tree = TreeComponent(app, self.state)
         self.editor = EditorComponent(app, self.state)
         self.terminal = TerminalComponent(app, self.state)
+        self.bus = CommandBus()
+        self._register_handlers()
 
-    def handle_file_selected(self, path: Path) -> bool:
-        return self.editor.run("open file", lambda: self.editor.open_path(path))
+    def _register_handlers(self) -> None:
+        self.bus.register(OpenPath, lambda command: self.editor.run("open file", lambda: self.editor.open_path(command.path)))
+        self.bus.register(
+            RequestTreeContext,
+            lambda command: self.tree.run("open tree menu", lambda: self.tree.open_context_menu(command.path)),
+        )
+        self.bus.register(
+            ActivateBuffer,
+            lambda command: self.editor.run("activate buffer", lambda: self.editor.activate_buffer(command.buffer)),
+        )
+        self.bus.register(
+            BufferSaved,
+            lambda command: self.editor.run("buffer saved", lambda: self.editor.buffer_saved(command.buffer)),
+        )
+        self.bus.register(
+            ShowEditorStatus,
+            lambda command: self.editor.run("editor status", lambda: self.editor.show_status(command.text)),
+        )
+        self.bus.register(FocusTree, lambda _command: self.focus_tree())
+        self.bus.register(FocusEditor, lambda _command: self.focus_editor())
+        self.bus.register(FocusTerminal, lambda _command: self.focus_terminal())
+        self.bus.register(SaveFile, lambda _command: self.save_file())
+        self.bus.register(NextBuffer, lambda _command: self.next_buffer())
+        self.bus.register(PreviousBuffer, lambda _command: self.previous_buffer())
+        self.bus.register(CloseBuffer, lambda _command: self.close_buffer())
+        self.bus.register(ToggleTerminal, lambda _command: self.toggle_terminal())
+        self.bus.register(ReloadTree, lambda _command: self.reload_tree())
+        self.bus.register(NewTerminal, lambda _command: self.new_terminal())
+        self.bus.register(NextTerminal, lambda _command: self.next_terminal())
+        self.bus.register(PreviousTerminal, lambda _command: self.previous_terminal())
+        self.bus.register(CloseTerminal, lambda _command: self.close_terminal())
+        self.bus.register(RestartTerminal, lambda _command: self.restart_terminal())
+        self.bus.register(QuitApp, lambda _command: self.request_quit())
+        self.bus.register(
+            TreeContextAction,
+            lambda command: self.handle_tree_context_action(command.path, command.action),
+        )
+        self.bus.register(RequestTreeRefresh, lambda _command: self.request_tree_refresh())
+        self.bus.register(ScheduleTreeRefresh, lambda _command: self.schedule_tree_refresh())
+        self.bus.register(ReloadTreeFromWatcher, lambda _command: self.reload_tree_from_watcher())
 
-    def handle_tree_context_requested(self, path: Path) -> bool:
-        return self.tree.run("open tree menu", lambda: self.tree.open_context_menu(path))
+    def dispatch(self, command: AppCommand):
+        return self.bus.dispatch(command)
 
-    def handle_buffer_activated(self, buffer: Buffer) -> bool:
-        return self.editor.run("activate buffer", lambda: self.editor.activate_buffer(buffer))
-
-    def handle_buffer_saved(self, buffer: Buffer) -> bool:
-        return self.editor.run("buffer saved", lambda: self.editor.buffer_saved(buffer))
-
-    def handle_editor_status(self, text: str) -> bool:
-        return self.editor.run("editor status", lambda: self.editor.show_status(text))
+    def startup(self) -> None:
+        for component in (self.tree, self.editor, self.terminal):
+            component.startup()
 
     def focus_tree(self) -> bool:
         return self.tree.run("focus tree", self._focus_tree)
@@ -585,7 +657,7 @@ class AppController:
 
     def request_tree_refresh(self) -> None:
         try:
-            self.app.call_from_thread(self.schedule_tree_refresh)
+            self.app.call_from_thread(lambda: self.dispatch(ScheduleTreeRefresh()))
         except RuntimeError:
             self.app.report_warning(
                 "watcher",
@@ -604,6 +676,8 @@ class AppController:
         self.tree.run("watcher tree reload", self.tree.widget.reload_root)
 
     def shutdown(self) -> None:
+        for component in (self.tree, self.editor, self.terminal):
+            component.shutdown()
         if self.app._workspace_watcher is not None:
             self.app._workspace_watcher.stop()
             self.app._workspace_watcher = None
