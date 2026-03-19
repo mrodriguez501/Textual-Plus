@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Callable
 
 from textual_plus.services.files import delete_file
 from textual_plus.services.workspace import WorkspaceState
+from textual_plus.widgets.confirm_dialog import ConfirmDialog
 from textual_plus.widgets.editor import EditorView
 from textual_plus.widgets.file_tree import FileTree
 from textual_plus.widgets.terminal import TerminalPane
@@ -133,6 +134,12 @@ class EditorComponent(BaseComponent):
     def save_current(self) -> None:
         self.widget.save_current()
 
+    def save_path(self, path: Path) -> bool:
+        return self.widget.save_path(path)
+
+    def save_dirty_buffers(self) -> int:
+        return self.widget.save_dirty_buffers()
+
     def next_buffer(self) -> None:
         self.widget.next_buffer()
 
@@ -156,6 +163,16 @@ class EditorComponent(BaseComponent):
 
     def is_path_dirty(self, path: Path) -> bool:
         return self.widget.is_path_dirty(path)
+
+    def current_buffer_name(self) -> str | None:
+        buffer = self.widget.current_buffer
+        return None if buffer is None else buffer.name
+
+    def current_buffer_dirty(self) -> bool:
+        buffer = self.widget.current_buffer
+        if buffer is None:
+            return False
+        return buffer.dirty
 
     def insert_text(self, text: str) -> bool:
         return self.widget.insert_text(text)
@@ -301,6 +318,12 @@ class AppController:
         return self.editor.run("previous buffer", self.editor.previous_buffer)
 
     def close_buffer(self) -> bool:
+        name = self.editor.current_buffer_name()
+        if name is None:
+            return True
+        if self.editor.current_buffer_dirty():
+            self._confirm_close_current_buffer(name)
+            return True
         return self.editor.run("close buffer", self.editor.close_current_safely)
 
     def toggle_terminal(self) -> bool:
@@ -341,7 +364,8 @@ class AppController:
         return True
 
     def _delete_tree_file(self, path: Path) -> None:
-        if self.editor.is_path_dirty(path) and not self.editor.close_path_safely(path):
+        if self.editor.is_path_dirty(path):
+            self._confirm_delete_dirty_path(path)
             return
         try:
             delete_file(path)
@@ -405,8 +429,82 @@ class AppController:
     def _request_quit(self) -> None:
         dirty_buffers = self.editor.dirty_buffer_names()
         if dirty_buffers:
-            names = ", ".join(dirty_buffers[:3])
-            suffix = "" if len(dirty_buffers) <= 3 else ", ..."
-            self.app.status_bar.set_status(f"Unsaved buffers: {names}{suffix}. Save or discard before quitting.")
+            self._confirm_quit_dirty_buffers(dirty_buffers)
             return
         self.app.exit()
+
+    def _confirm_close_current_buffer(self, name: str) -> None:
+        self.app.push_screen(
+            ConfirmDialog(
+                "Unsaved changes",
+                f"{name} has unsaved changes. What do you want to do?",
+                [
+                    ("save", "Save And Close"),
+                    ("discard", "Discard Changes"),
+                    ("cancel", "Cancel"),
+                ],
+            ),
+            callback=self._handle_close_current_confirmation,
+        )
+
+    def _handle_close_current_confirmation(self, choice: str | None) -> None:
+        if choice == "save":
+            self.editor.run("save file", self.editor.save_current)
+            self.editor.run("close buffer", lambda: self.editor.widget.close_current(force=True))
+            return
+        if choice == "discard":
+            self.editor.run("close buffer", lambda: self.editor.widget.close_current(force=True))
+
+    def _confirm_delete_dirty_path(self, path: Path) -> None:
+        name = path.name
+        self.app.push_screen(
+            ConfirmDialog(
+                "Delete file with unsaved changes",
+                f"{name} has unsaved changes. Save before deleting, discard changes, or cancel?",
+                [
+                    ("save", "Save And Delete"),
+                    ("discard", "Discard And Delete"),
+                    ("cancel", "Cancel"),
+                ],
+            ),
+            callback=lambda choice, target=path: self._handle_delete_dirty_path_confirmation(target, choice),
+        )
+
+    def _handle_delete_dirty_path_confirmation(self, path: Path, choice: str | None) -> None:
+        if choice == "cancel" or choice is None:
+            return
+        if choice == "save" and not self.editor.run("save file", lambda: self.editor.save_path(path)):
+            return
+        if choice in {"save", "discard"}:
+            try:
+                delete_file(path)
+            except ValueError as exc:
+                self.app.status_bar.set_status(str(exc))
+                return
+            self.editor.close_path(path, force=True)
+            self.tree.widget.reload_root()
+            self.app.status_bar.set_status(f"Deleted: {relative_workspace_path(self.state.workspace.root, path)}")
+
+    def _confirm_quit_dirty_buffers(self, dirty_buffers: list[str]) -> None:
+        names = ", ".join(dirty_buffers[:3])
+        suffix = "" if len(dirty_buffers) <= 3 else ", ..."
+        self.app.push_screen(
+            ConfirmDialog(
+                "Unsaved buffers",
+                f"You have unsaved buffers: {names}{suffix}. What do you want to do?",
+                [
+                    ("save", "Save All And Quit"),
+                    ("discard", "Discard And Quit"),
+                    ("cancel", "Cancel"),
+                ],
+            ),
+            callback=self._handle_quit_confirmation,
+        )
+
+    def _handle_quit_confirmation(self, choice: str | None) -> None:
+        if choice == "save":
+            self.editor.run("save all", self.editor.save_dirty_buffers)
+            self.app.exit()
+            return
+        if choice == "discard":
+            self.app.exit()

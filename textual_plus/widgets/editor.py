@@ -119,6 +119,39 @@ class EditorView(Vertical):
         self.post_message(self.BufferSaved(buffer))
         self.post_message(self.EditorStatus(f"Saved {buffer.path.name}"))
 
+    def save_path(self, path: Path) -> bool:
+        self._sync_from_editor()
+        for index, buffer in enumerate(self.buffers):
+            if buffer.path != path:
+                continue
+            if buffer.path is None:
+                return False
+            write_text_file(buffer.path, buffer.text)
+            buffer.dirty = False
+            if index == self.current_index:
+                self.tabs.update_tabs(self.buffers, self.current_index)
+            else:
+                self.tabs.update_tabs(self.buffers, self.current_index)
+            self.post_message(self.BufferSaved(buffer))
+            self.post_message(self.EditorStatus(f"Saved {buffer.path.name}"))
+            return True
+        return False
+
+    def save_dirty_buffers(self) -> int:
+        self._sync_from_editor()
+        saved = 0
+        for buffer in self.buffers:
+            if not buffer.dirty or buffer.path is None:
+                continue
+            write_text_file(buffer.path, buffer.text)
+            buffer.dirty = False
+            saved += 1
+            self.post_message(self.BufferSaved(buffer))
+        self.tabs.update_tabs(self.buffers, self.current_index)
+        if saved:
+            self.post_message(self.EditorStatus(f"Saved {saved} file{'s' if saved != 1 else ''}."))
+        return saved
+
     def close_current(self, force: bool = False) -> bool:
         if self.current_index < 0:
             return True

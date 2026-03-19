@@ -2,9 +2,13 @@ from pathlib import Path
 
 from textual_plus.app import TextualPlusApp
 from textual_plus.config import AppConfig
+import textual_plus.services.app_controller as app_controller_module
+from textual_plus.services.buffers import Buffer
 from textual_plus.services.file_watcher import WorkspaceWatcher
 from textual_plus.services.terminal_buffers import TerminalBuffer
 from textual_plus.services.terminal_session import TerminalSession
+from textual_plus.widgets.editor import EditorView
+from textual_plus.widgets.status_bar import StatusBar
 
 
 def test_safe_action_wrapper_reports_failure(tmp_path: Path) -> None:
@@ -71,3 +75,159 @@ def test_terminal_session_close_is_idempotent() -> None:
     session.close()
 
     assert session.state == "closed"
+
+
+def test_close_buffer_uses_confirmation_dialog_for_dirty_buffer(tmp_path: Path) -> None:
+    app = TextualPlusApp(AppConfig(workspace=tmp_path, watch_workspace=False))
+
+    class StatusBarStub:
+        def set_status(self, text: str) -> None:
+            self.text = text
+
+    class EditorStub:
+        def __init__(self) -> None:
+            self.current_buffer = Buffer(path=Path("draft.py"), dirty=True)
+            self.closed_forced = False
+            self.saved = False
+
+        def dirty_buffers(self) -> list[Buffer]:
+            return [self.current_buffer]
+
+        def close_current(self, force: bool = False) -> bool:
+            self.closed_forced = force
+            return True
+
+        def save_current(self) -> None:
+            self.saved = True
+            self.current_buffer.dirty = False
+
+    status = StatusBarStub()
+    editor = EditorStub()
+    captured: dict[str, object] = {}
+
+    def query_one(selector, *args, **kwargs):
+        if selector is StatusBar:
+            return status
+        if selector is EditorView:
+            return editor
+        raise AssertionError(f"Unexpected selector: {selector!r}")
+
+    app.query_one = query_one  # type: ignore[assignment]
+    app.push_screen = lambda screen, callback=None: captured.update(screen=screen, callback=callback)  # type: ignore[assignment]
+
+    assert app.controller.close_buffer() is True
+    assert "callback" in captured
+
+    callback = captured["callback"]
+    assert callable(callback)
+    callback("save")
+
+    assert editor.saved is True
+    assert editor.closed_forced is True
+
+
+def test_request_quit_uses_confirmation_dialog_for_dirty_buffers(tmp_path: Path) -> None:
+    app = TextualPlusApp(AppConfig(workspace=tmp_path, watch_workspace=False))
+
+    class StatusBarStub:
+        def set_status(self, text: str) -> None:
+            self.text = text
+
+    class EditorStub:
+        def __init__(self) -> None:
+            self.current_buffer = Buffer(path=Path("draft.py"), dirty=True)
+            self.saved_count = 0
+
+        def dirty_buffers(self) -> list[Buffer]:
+            return [self.current_buffer]
+
+        def save_dirty_buffers(self) -> int:
+            self.saved_count += 1
+            self.current_buffer.dirty = False
+            return 1
+
+    status = StatusBarStub()
+    editor = EditorStub()
+    captured: dict[str, object] = {}
+    exited = {"value": False}
+
+    def query_one(selector, *args, **kwargs):
+        if selector is StatusBar:
+            return status
+        if selector is EditorView:
+            return editor
+        raise AssertionError(f"Unexpected selector: {selector!r}")
+
+    app.query_one = query_one  # type: ignore[assignment]
+    app.push_screen = lambda screen, callback=None: captured.update(screen=screen, callback=callback)  # type: ignore[assignment]
+    app.exit = lambda *args, **kwargs: exited.__setitem__("value", True)  # type: ignore[assignment]
+
+    assert app.controller.request_quit() is True
+    callback = captured["callback"]
+    assert callable(callback)
+    callback("save")
+
+    assert editor.saved_count == 1
+    assert exited["value"] is True
+
+
+def test_delete_dirty_file_uses_confirmation_dialog(tmp_path: Path) -> None:
+    app = TextualPlusApp(AppConfig(workspace=tmp_path, watch_workspace=False))
+    target = tmp_path / "draft.py"
+    deleted: list[Path] = []
+
+    class StatusBarStub:
+        def set_status(self, text: str) -> None:
+            self.text = text
+
+    class FileTreeStub:
+        def reload_root(self) -> None:
+            self.reloaded = True
+
+    class EditorStub:
+        def __init__(self) -> None:
+            self.current_buffer = Buffer(path=target, dirty=True)
+            self.saved_path: Path | None = None
+            self.closed_path: Path | None = None
+
+        def is_path_dirty(self, path: Path) -> bool:
+            return path == target
+
+        def save_path(self, path: Path) -> bool:
+            self.saved_path = path
+            return True
+
+        def close_path(self, path: Path, force: bool = False) -> bool:
+            self.closed_path = path if force else None
+            return True
+
+    status = StatusBarStub()
+    tree = FileTreeStub()
+    editor = EditorStub()
+    captured: dict[str, object] = {}
+    original_delete_file = app_controller_module.delete_file
+
+    def query_one(selector, *args, **kwargs):
+        if selector is StatusBar:
+            return status
+        if selector is EditorView:
+            return editor
+        if selector.__name__ == "FileTree":
+            return tree
+        raise AssertionError(f"Unexpected selector: {selector!r}")
+
+    app.query_one = query_one  # type: ignore[assignment]
+    app.push_screen = lambda screen, callback=None: captured.update(screen=screen, callback=callback)  # type: ignore[assignment]
+    app_controller_module.delete_file = lambda path: deleted.append(path)
+
+    try:
+        assert app.controller.handle_tree_context_action(target, "delete_file") is True
+        callback = captured["callback"]
+        assert callable(callback)
+        callback("save")
+    finally:
+        app_controller_module.delete_file = original_delete_file
+
+    assert editor.saved_path == target
+    assert editor.closed_path == target
+    assert deleted == [target]
