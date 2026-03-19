@@ -9,6 +9,7 @@ from textual_plus.services.terminal_buffers import TerminalBuffer
 from textual_plus.services.terminal_session import TerminalSession
 from textual_plus.widgets.editor import EditorView
 from textual_plus.widgets.status_bar import StatusBar
+from textual_plus.widgets.terminal import TerminalPane
 
 
 def test_safe_action_wrapper_reports_failure(tmp_path: Path) -> None:
@@ -247,3 +248,53 @@ def test_schedule_tree_refresh_coalesces_pending_updates(tmp_path: Path) -> None
 
     assert len(scheduled) == 1
     assert scheduled[0][0] == 0.15
+
+
+def test_paste_relative_path_uses_shell_safe_terminal_insert(tmp_path: Path) -> None:
+    app = TextualPlusApp(AppConfig(workspace=tmp_path, watch_workspace=False))
+    target = tmp_path / "folder name" / "draft file.py"
+    target.parent.mkdir()
+    target.write_text("print('hi')\n", encoding="utf-8")
+
+    class StatusBarStub:
+        def set_status(self, text: str) -> None:
+            self.text = text
+
+    class EditorStub:
+        has_focus_within = False
+
+        def insert_text(self, text: str) -> bool:
+            raise AssertionError(f"editor insert should not be used: {text}")
+
+    class TerminalStub:
+        def __init__(self) -> None:
+            self.added: list[str] = []
+            self.focused = False
+
+        def add_path(self, path: str) -> bool:
+            self.added.append(path)
+            return True
+
+        def focus(self) -> None:
+            self.focused = True
+
+    status = StatusBarStub()
+    editor = EditorStub()
+    terminal = TerminalStub()
+
+    def query_one(selector, *args, **kwargs):
+        if selector is StatusBar:
+            return status
+        if selector is EditorView:
+            return editor
+        if selector is TerminalPane:
+            return terminal
+        raise AssertionError(f"Unexpected selector: {selector!r}")
+
+    app.query_one = query_one  # type: ignore[assignment]
+
+    app.controller._paste_relative_path(target)
+
+    assert terminal.added == ["folder name/draft file.py"]
+    assert terminal.focused is True
+    assert status.text == "Pasted shell-safe path into terminal: folder name/draft file.py"

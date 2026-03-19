@@ -85,6 +85,41 @@ def test_save_current_as_updates_path_and_clears_dirty(tmp_path: Path) -> None:
     assert messages[-1] == "Saved as draft.py"
 
 
+def test_save_current_as_blocks_overwriting_another_file(tmp_path: Path) -> None:
+    editor = EditorView()
+    target = tmp_path / "draft.py"
+    target.write_text("existing", encoding="utf-8")
+    buffer = Buffer(path=None, text="print('hi')", dirty=True)
+    editor.buffers = [buffer]
+    editor.current_index = 0
+    editor._sync_from_editor = lambda: None  # type: ignore[assignment]
+    editor.query_one = lambda selector, *args, **kwargs: TabsStub() if selector == "#editor-tabs" else None  # type: ignore[assignment]
+
+    messages: list[str] = []
+    editor.post_message = lambda message: messages.append(message.text)  # type: ignore[assignment]
+
+    assert editor.save_current_as(target) is False
+    assert target.read_text(encoding="utf-8") == "existing"
+    assert messages[-1] == "draft.py already exists; choose a different file name."
+
+
+def test_save_current_as_blocks_directory_target(tmp_path: Path) -> None:
+    editor = EditorView()
+    target = tmp_path / "folder"
+    target.mkdir()
+    buffer = Buffer(path=None, text="print('hi')", dirty=True)
+    editor.buffers = [buffer]
+    editor.current_index = 0
+    editor._sync_from_editor = lambda: None  # type: ignore[assignment]
+    editor.query_one = lambda selector, *args, **kwargs: TabsStub() if selector == "#editor-tabs" else None  # type: ignore[assignment]
+
+    messages: list[str] = []
+    editor.post_message = lambda message: messages.append(message.text)  # type: ignore[assignment]
+
+    assert editor.save_current_as(target) is False
+    assert messages[-1] == "folder is a folder; choose a file path instead."
+
+
 def test_save_current_blocks_external_change(tmp_path: Path) -> None:
     path = tmp_path / "notes.txt"
     path.write_text("disk", encoding="utf-8")

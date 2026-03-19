@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import shutil
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -46,8 +47,20 @@ def resolve_workspace_input(root: Path, raw_path: str, *, base_dir: Path | None 
     return ensure_workspace_path(root, path)
 
 
-def create_file(root: Path, raw_path: str, *, base_dir: Path | None = None) -> Path:
+def validate_target_path(path: Path, *, should_ignore: Callable[[Path], bool] | None = None) -> None:
+    if should_ignore is not None and should_ignore(path):
+        raise ValueError(f"Path is ignored by the workspace: {path.name}")
+
+
+def create_file(
+    root: Path,
+    raw_path: str,
+    *,
+    base_dir: Path | None = None,
+    should_ignore: Callable[[Path], bool] | None = None,
+) -> Path:
     target = resolve_workspace_input(root, raw_path, base_dir=base_dir)
+    validate_target_path(target, should_ignore=should_ignore)
     if target.exists():
         raise ValueError(f"{target.name} already exists.")
     if not target.parent.exists():
@@ -58,8 +71,15 @@ def create_file(root: Path, raw_path: str, *, base_dir: Path | None = None) -> P
     return target
 
 
-def create_folder(root: Path, raw_path: str, *, base_dir: Path | None = None) -> Path:
+def create_folder(
+    root: Path,
+    raw_path: str,
+    *,
+    base_dir: Path | None = None,
+    should_ignore: Callable[[Path], bool] | None = None,
+) -> Path:
     target = resolve_workspace_input(root, raw_path, base_dir=base_dir)
+    validate_target_path(target, should_ignore=should_ignore)
     if target.exists():
         raise ValueError(f"{target.name} already exists.")
     if not target.parent.exists():
@@ -70,7 +90,13 @@ def create_folder(root: Path, raw_path: str, *, base_dir: Path | None = None) ->
     return target
 
 
-def rename_path(root: Path, source: Path, new_name: str) -> Path:
+def rename_path(
+    root: Path,
+    source: Path,
+    new_name: str,
+    *,
+    should_ignore: Callable[[Path], bool] | None = None,
+) -> Path:
     current = ensure_workspace_path(root, source)
     if current == root.resolve():
         raise ValueError("Cannot rename the workspace root.")
@@ -83,13 +109,21 @@ def rename_path(root: Path, source: Path, new_name: str) -> Path:
     if target == current:
         return current
     ensure_workspace_path(root, target)
+    validate_target_path(target, should_ignore=should_ignore)
     if target.exists():
         raise ValueError(f"{target.name} already exists.")
     current.rename(target)
     return target
 
 
-def move_path(root: Path, source: Path, raw_destination: str, *, base_dir: Path | None = None) -> Path:
+def move_path(
+    root: Path,
+    source: Path,
+    raw_destination: str,
+    *,
+    base_dir: Path | None = None,
+    should_ignore: Callable[[Path], bool] | None = None,
+) -> Path:
     current = ensure_workspace_path(root, source)
     if current == root.resolve():
         raise ValueError("Cannot move the workspace root.")
@@ -99,6 +133,7 @@ def move_path(root: Path, source: Path, raw_destination: str, *, base_dir: Path 
     if destination == current:
         return current
     ensure_workspace_path(root, destination)
+    validate_target_path(destination, should_ignore=should_ignore)
     if destination.exists():
         raise ValueError(f"{destination.name} already exists.")
     if not destination.parent.exists():

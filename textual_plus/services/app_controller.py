@@ -657,7 +657,12 @@ class AppController:
         if value is None:
             return
         try:
-            created_path = create_file(self.state.workspace.root, value, base_dir=parent)
+            created_path = create_file(
+                self.state.workspace.root,
+                value,
+                base_dir=parent,
+                should_ignore=self.state.workspace.should_ignore,
+            )
         except ValueError as exc:
             self.app.report_warning("tree", "create file", str(exc), path=parent, status_text=str(exc))
             return
@@ -683,7 +688,12 @@ class AppController:
         if value is None:
             return
         try:
-            created_path = create_folder(self.state.workspace.root, value, base_dir=parent)
+            created_path = create_folder(
+                self.state.workspace.root,
+                value,
+                base_dir=parent,
+                should_ignore=self.state.workspace.should_ignore,
+            )
         except ValueError as exc:
             self.app.report_warning("tree", "create folder", str(exc), path=parent, status_text=str(exc))
             return
@@ -707,7 +717,12 @@ class AppController:
         if value is None:
             return
         try:
-            renamed_path = rename_path(self.state.workspace.root, path, value)
+            renamed_path = rename_path(
+                self.state.workspace.root,
+                path,
+                value,
+                should_ignore=self.state.workspace.should_ignore,
+            )
         except ValueError as exc:
             self.app.report_warning("tree", "rename path", str(exc), path=path, status_text=str(exc))
             return
@@ -732,7 +747,12 @@ class AppController:
         if value is None:
             return
         try:
-            moved_path = move_path(self.state.workspace.root, path, value)
+            moved_path = move_path(
+                self.state.workspace.root,
+                path,
+                value,
+                should_ignore=self.state.workspace.should_ignore,
+            )
         except ValueError as exc:
             self.app.report_warning("tree", "move path", str(exc), path=path, status_text=str(exc))
             return
@@ -805,9 +825,9 @@ class AppController:
         if self.editor.has_focus_within and self.editor.insert_text(relative_path):
             self.app.set_status(f"Pasted relative path into editor: {relative_path}")
             return
-        if self.terminal.insert_text(relative_path):
+        if self.terminal.add_path(relative_path):
             self.app.terminal.focus()
-            self.app.set_status(f"Pasted relative path into terminal: {relative_path}")
+            self.app.set_status(f"Pasted shell-safe path into terminal: {relative_path}")
             return
         self.app.set_status(f"No target available for: {relative_path}")
 

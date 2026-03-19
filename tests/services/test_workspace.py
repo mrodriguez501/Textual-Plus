@@ -74,3 +74,21 @@ def test_workspace_state_ignores_default_and_custom_patterns(tmp_path: Path) -> 
     assert state.should_ignore(tmp_path / "__pycache__" / "main.pyc") is True
     assert state.should_ignore(tmp_path / "logs" / "app.log") is True
     assert state.should_ignore(tmp_path / "src" / "main.py") is False
+
+
+def test_create_file_rejects_ignored_target(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="ignored by the workspace"):
+        create_file(tmp_path, ".git/config", should_ignore=WorkspaceState(root=tmp_path).should_ignore)
+
+
+def test_move_path_rejects_ignored_destination(tmp_path: Path) -> None:
+    source = tmp_path / "draft.py"
+    source.write_text("x = 1\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="ignored by the workspace"):
+        move_path(
+            tmp_path,
+            source,
+            ".git/draft.py",
+            should_ignore=WorkspaceState(root=tmp_path).should_ignore,
+        )

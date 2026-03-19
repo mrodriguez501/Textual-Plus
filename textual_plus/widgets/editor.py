@@ -159,12 +159,26 @@ class EditorView(Vertical):
             return False
 
         self._sync_from_editor()
+        current_path = buffer.path
+        target_name = path.name or str(path)
+        if path.exists() and path.is_dir():
+            self.post_message(self.EditorStatus(f"{target_name} is a folder; choose a file path instead."))
+            return False
+        if not path.parent.exists():
+            self.post_message(self.EditorStatus(f"Parent folder does not exist: {path.parent}"))
+            return False
+        if not path.parent.is_dir():
+            self.post_message(self.EditorStatus(f"Parent path is not a folder: {path.parent}"))
+            return False
+        if path.exists() and current_path != path:
+            self.post_message(self.EditorStatus(f"{target_name} already exists; choose a different file name."))
+            return False
         write_text_file(path, buffer.text)
         buffer.language = detect_language(path)
         buffer.mark_saved(path)
         self.tabs.update_tabs(self.buffers, self.current_index)
         self.post_message(self.BufferSaved(buffer))
-        self.post_message(self.EditorStatus(f"Saved as {buffer.path.name}"))
+        self.post_message(self.EditorStatus(f"Saved as {target_name}"))
         return True
 
     def save_path(self, path: Path) -> bool:
