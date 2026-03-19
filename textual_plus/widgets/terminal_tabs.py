@@ -15,7 +15,7 @@ class TerminalTabs(Static):
         for index, terminal in enumerate(terminals):
             label = terminal.display_name
             if index == current_index:
-                parts.append(f"[reverse] {label} [/reverse]")
+                parts.append(f"[{label}]")
             else:
-                parts.append(f" {label} ")
-        self.update("".join(parts))
+                parts.append(label)
+        self.update(" | ".join(parts))

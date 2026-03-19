@@ -24,6 +24,13 @@ It provides:
 - Python 3.11+
 - macOS or Linux shell environment recommended
 
+## Compatibility
+
+- Supported Python: 3.11 and 3.12
+- Supported OS: macOS and Linux
+- Supported interactive shells: `bash`, `zsh`, and other shells available through `$SHELL`
+- Dependency policy: runtime dependencies are version-ranged in `pyproject.toml` to avoid unbounded upgrades across Textual, Rich, pyte, and watchdog
+
 ## Installation
 
 Clone the repo and run the installer from the project root:
@@ -123,6 +130,12 @@ Run from source:
 
 ```bash
 python3 -m textual_plus
+```
+
+Run tests:
+
+```bash
+python3 -m pytest
 ```
 
 Build a release bundle:

@@ -13,6 +13,8 @@ class TerminalBuffer:
 
     @property
     def display_name(self) -> str:
+        if self.session.state == "crashed":
+            return f"{self.name}!"
         if self.exited_code is None:
             return self.name
         return f"{self.name}*"

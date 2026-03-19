@@ -48,15 +48,11 @@ Screen {
 
 #terminal-pane {
     height: 12;
-    border: solid #3dbb7a;
-    background: #08110d;
-    color: #cff7df;
+    border: solid;
 }
 
 #terminal-tabs {
     height: 1;
-    color: #cff7df;
-    background: #113221;
 }
 
 #terminal-display {

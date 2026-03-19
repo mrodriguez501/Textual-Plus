@@ -9,6 +9,7 @@ class AppConfig:
     workspace: Path
     terminal_height: int = 12
     terminal_scrollback: int = 2000
+    watch_workspace: bool = True
 
 
 def resolve_workspace(raw_path: str | None) -> Path:
