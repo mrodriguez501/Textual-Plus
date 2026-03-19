@@ -36,7 +36,7 @@ def test_terminal_restart_replaces_crashed_session() -> None:
     pane = TerminalPane(Path("."))
     pane._mounted = True
     pane._update_tabs = lambda: None  # type: ignore[assignment]
-    pane._refresh_display = lambda: None  # type: ignore[assignment]
+    pane._refresh_display = lambda force=False: None  # type: ignore[assignment]
     pane._terminal_dimensions = lambda size=None: (80, 24)  # type: ignore[assignment]
 
     crashed = TerminalSession(Path("."))
@@ -61,7 +61,7 @@ def test_terminal_insert_text_restarts_before_feeding() -> None:
     pane = TerminalPane(Path("."))
     pane._mounted = True
     pane._update_tabs = lambda: None  # type: ignore[assignment]
-    pane._refresh_display = lambda: None  # type: ignore[assignment]
+    pane._refresh_display = lambda force=False: None  # type: ignore[assignment]
     pane._terminal_dimensions = lambda size=None: (80, 24)  # type: ignore[assignment]
 
     fed: list[str] = []

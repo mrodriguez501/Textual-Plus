@@ -6,9 +6,16 @@ from textual_plus.services.buffers import Buffer
 
 
 class EditorTabs(Static):
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self._last_rendered = ""
+
     def update_tabs(self, buffers: list[Buffer], current_index: int) -> None:
         if not buffers:
-            self.update(" no file open ")
+            rendered = " no file open "
+            if rendered != self._last_rendered:
+                self._last_rendered = rendered
+                self.update(rendered)
             return
 
         parts: list[str] = []
@@ -17,4 +24,8 @@ class EditorTabs(Static):
                 parts.append(f"[reverse] {buffer.display_name} [/reverse]")
             else:
                 parts.append(f" {buffer.display_name} ")
-        self.update("".join(parts))
+        rendered = "".join(parts)
+        if rendered == self._last_rendered:
+            return
+        self._last_rendered = rendered
+        self.update(rendered)

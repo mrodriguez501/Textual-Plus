@@ -8,6 +8,7 @@ class StatusBar(Static):
         super().__init__(*args, **kwargs)
         self._status_text = ""
         self._diagnostic_text: str | None = None
+        self._last_rendered = ""
 
     def set_status(self, text: str) -> None:
         self._status_text = text
@@ -24,4 +25,8 @@ class StatusBar(Static):
                 message = f"{message} | {self._diagnostic_text}"
             else:
                 message = self._diagnostic_text
-        self.update(f" {message}")
+        rendered = f" {message}"
+        if rendered == self._last_rendered:
+            return
+        self._last_rendered = rendered
+        self.update(rendered)

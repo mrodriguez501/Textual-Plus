@@ -7,6 +7,7 @@ from rich.segment import Segment
 from textual.app import ComposeResult
 from textual.containers import Vertical
 from textual.events import Key, MouseScrollDown, MouseScrollUp, Paste
+from textual.geometry import Size
 from textual.scroll_view import ScrollView
 from textual.strip import Strip
 
@@ -65,22 +66,36 @@ APP_SHORTCUTS = {
     "f5",
     "f6",
 }
+
+
 class TerminalDisplay(ScrollView):
     def __init__(self) -> None:
         super().__init__(id="terminal-display")
         self._strips: list[Strip] = [Strip.blank(1)]
         self.last_render_error: str | None = None
+        self._last_render_key: tuple[int | None, int | None, int, int] | None = None
 
     def sync_terminal(self, terminal: TerminalBuffer | None, follow_output: bool) -> None:
-        self._strips, self.last_render_error = build_terminal_buffer_strips(terminal, self.size.height)
+        render_key = (
+            None if terminal is None else id(terminal),
+            None if terminal is None else terminal.render_version,
+            self.size.width,
+            self.size.height,
+        )
+        if render_key != self._last_render_key:
+            self._strips, self.last_render_error = build_terminal_buffer_strips(terminal, self.size.height)
+            width = max((strip.cell_length for strip in self._strips), default=1)
+            height = max(len(self._strips), self.size.height, 1)
+            self.virtual_size = self.virtual_size.__class__(max(width, self.size.width, 1), height)
+            self._last_render_key = render_key
+            self.refresh()
 
-        width = max((strip.cell_length for strip in self._strips), default=1)
-        height = max(len(self._strips), self.size.height, 1)
-        self.virtual_size = self.virtual_size.__class__(max(width, self.size.width, 1), height)
-        self.refresh()
         if follow_output:
             target_y = self.max_scroll_y
             self.scroll_to(y=target_y, animate=False, force=True, immediate=True)
+
+    def invalidate_cache(self) -> None:
+        self._last_render_key = None
 
     def render_line(self, y: int) -> Strip:
         scroll_x = int(self.scroll_offset.x)
@@ -107,6 +122,7 @@ class TerminalPane(Vertical, can_focus=True):
         self._follow_output = True
         self._mounted = False
         self._last_issue_key: tuple[str, str] | None = None
+        self._refresh_pending = False
         self.border_title = "terminal"
 
     def compose(self) -> ComposeResult:
@@ -146,7 +162,7 @@ class TerminalPane(Vertical, can_focus=True):
         self._follow_output = True
         self._start_buffer_session(buffer, columns, rows)
         self._update_tabs()
-        self._refresh_display()
+        self._refresh_display(force=True)
 
     def restart_current_terminal(self) -> bool:
         buffer = self.current_terminal
@@ -162,7 +178,7 @@ class TerminalPane(Vertical, can_focus=True):
         self._follow_output = True
         self._start_buffer_session(buffer, columns, rows)
         self._update_tabs()
-        self._refresh_display()
+        self._refresh_display(force=True)
         return buffer.session.state != "crashed"
 
     def next_terminal(self) -> None:
@@ -171,7 +187,7 @@ class TerminalPane(Vertical, can_focus=True):
         self.current_index = (self.current_index + 1) % len(self.terminals)
         self._follow_output = True
         self._update_tabs()
-        self._refresh_display()
+        self._refresh_display(force=True)
 
     def previous_terminal(self) -> None:
         if len(self.terminals) < 2:
@@ -179,7 +195,7 @@ class TerminalPane(Vertical, can_focus=True):
         self.current_index = (self.current_index - 1) % len(self.terminals)
         self._follow_output = True
         self._update_tabs()
-        self._refresh_display()
+        self._refresh_display(force=True)
 
     def close_current_terminal(self) -> None:
         if self.current_index < 0:
@@ -193,7 +209,7 @@ class TerminalPane(Vertical, can_focus=True):
         self.current_index = min(self.current_index, len(self.terminals) - 1)
         self._follow_output = True
         self._update_tabs()
-        self._refresh_display()
+        self._refresh_display(force=True)
 
     def _ingest_output(self, buffer: TerminalBuffer, data: str) -> None:
         session = buffer.session
@@ -203,13 +219,14 @@ class TerminalPane(Vertical, can_focus=True):
         session.stream.feed(data)
         buffer.clear_degraded()
         if buffer is self.current_terminal:
-            self._refresh_display()
+            self._schedule_display_refresh()
 
     def _handle_exit(self, buffer: TerminalBuffer, code: int | None) -> None:
         buffer.exited_code = code
+        buffer.touch()
         self._update_tabs()
         if buffer is self.current_terminal:
-            self._refresh_display()
+            self._schedule_display_refresh()
 
     def _start_buffer_session(self, buffer: TerminalBuffer, columns: int, rows: int) -> None:
         buffer.session.start(
@@ -250,8 +267,20 @@ class TerminalPane(Vertical, can_focus=True):
                 status_text=f"{action} failed: {type(exc).__name__}",
             )
 
-    def _refresh_display(self) -> None:
+    def _schedule_display_refresh(self) -> None:
+        if self._refresh_pending:
+            return
+        self._refresh_pending = True
+        self.set_timer(0.03, self._flush_display_refresh)
+
+    def _flush_display_refresh(self) -> None:
+        self._refresh_pending = False
+        self._refresh_display()
+
+    def _refresh_display(self, *, force: bool = False) -> None:
         try:
+            if force:
+                self.display_widget.invalidate_cache()
             self.display_widget.sync_terminal(self.current_terminal, self._follow_output)
         except Exception as exc:
             self.border_subtitle = "terminal degraded"
@@ -313,7 +342,8 @@ class TerminalPane(Vertical, can_focus=True):
         columns, rows = self._terminal_dimensions()
         for terminal in self.terminals:
             terminal.session.resize(columns, rows)
-        self._refresh_display()
+            terminal.touch()
+        self._refresh_display(force=True)
 
     def on_key(self, event: Key) -> None:
         terminal = self.current_terminal

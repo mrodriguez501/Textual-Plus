@@ -14,6 +14,7 @@ class TerminalBuffer:
     degraded: bool = False
     render_error: str | None = None
     recent_output: deque[str] = field(default_factory=lambda: deque(maxlen=200))
+    render_version: int = 0
 
     def reset_session(self, session: TerminalSession) -> None:
         self.session = session
@@ -21,6 +22,7 @@ class TerminalBuffer:
         self.degraded = False
         self.render_error = None
         self.recent_output.clear()
+        self.touch()
 
     @property
     def status(self) -> str:
@@ -48,14 +50,20 @@ class TerminalBuffer:
     def record_output(self, data: str) -> None:
         for line in data.splitlines():
             self.recent_output.append(line)
+        self.touch()
 
     def mark_degraded(self, message: str) -> None:
         self.degraded = True
         self.render_error = message
+        self.touch()
 
     def clear_degraded(self) -> None:
         self.degraded = False
         self.render_error = None
+        self.touch()
+
+    def touch(self) -> None:
+        self.render_version += 1
 
     def fallback_lines(self) -> list[str]:
         lines = list(self.recent_output)

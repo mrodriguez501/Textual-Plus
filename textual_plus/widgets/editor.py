@@ -461,9 +461,11 @@ class EditorView(Vertical):
         buffer = self.current_buffer
         if buffer is None:
             return
+        previous_display_name = buffer.display_name
         self._sync_from_editor()
         buffer.refresh_disk_state()
-        self.tabs.update_tabs(self.buffers, self.current_index)
+        if buffer.display_name != previous_display_name:
+            self.tabs.update_tabs(self.buffers, self.current_index)
 
     def _save_blocker_message(self, buffer: Buffer) -> str | None:
         buffer.refresh_disk_state()
