@@ -129,6 +129,63 @@ Terminal features:
 - return to editor with `Ctrl+E`
 - return to tree with `Ctrl+O`
 
+## System Architecture
+
+The upgraded app is organized around a small set of UI components coordinated by an app controller and command bus.
+
+```text
+                         +----------------------+
+                         |    TextualPlusApp    |
+                         | app shell + bindings |
+                         +----------+-----------+
+                                    |
+                                    v
+                         +----------------------+
+                         |    AppController     |
+                         | command routing      |
+                         | startup / shutdown   |
+                         | workspace switching  |
+                         +---+--------------+---+
+                             |              |
+                  commands    |              | diagnostics / status
+                             v              v
+                   +----------------+   +----------------------+
+                   |   CommandBus    |   | NotificationService |
+                   +----------------+   +----------+-----------+
+                                                 |
+                                                 v
+                                       +----------------------+
+                                       |  StatusBar + Logs    |
+                                       +----------------------+
+
+      +------------------+      +------------------+      +------------------+
+      |     FileTree     |<---->|    EditorView    |<---->|   TerminalPane   |
+      | workspace view   |      | buffers / saves  |      | PTY tabs / render|
+      | context actions  |      | search / dirty   |      | shell-safe paste |
+      +--------+---------+      +--------+---------+      +---------+--------+
+               |                         |                          |
+               v                         v                          v
+      +------------------+      +------------------+      +------------------+
+      | WorkspaceState   |      | Buffer models    |      | TerminalSession  |
+      | path rules       |      | disk state       |      | PTY lifecycle    |
+      | recent files     |      | save guards      |      | resize / exit    |
+      +--------+---------+      +------------------+      +---------+--------+
+               |                                                        |
+               v                                                        v
+      +------------------+                                     +------------------+
+      | WorkspaceWatcher |------------------------------------>| TerminalBuffer   |
+      | file events      |         refresh / state sync        | render state     |
+      +------------------+                                     +------------------+
+```
+
+Interaction flow:
+
+- `TextualPlusApp` owns the shell, keybindings, startup, and shutdown.
+- `AppController` translates app actions into safe component operations and keeps workspace-wide state coherent.
+- `FileTree`, `EditorView`, and `TerminalPane` are isolated UI components; failures in one path are reported instead of taking down the whole app.
+- `WorkspaceWatcher` and terminal callbacks feed changes back through guarded controller/app paths so refreshes and failures stay visible.
+- `NotificationService` and diagnostics keep user-facing status messages and error summaries synchronized.
+
 ## Development
 
 Run from source:
