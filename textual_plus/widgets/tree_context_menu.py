@@ -19,7 +19,6 @@ class TreeContextMenu(ModalScreen[str | None]):
 
     #tree-context-options {
         height: auto;
-        max-height: 8;
     }
     """
     )
