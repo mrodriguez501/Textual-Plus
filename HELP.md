@@ -33,30 +33,31 @@ tp ~/Desktop/Textual_plus
 
 ## Installation
 
-Run the installer from the project root:
+The canonical install path is the package metadata in `pyproject.toml`:
+
+```bash
+python3 -m pip install .
+```
+
+For development:
+
+```bash
+python3 -m pip install -e ".[dev]"
+```
+
+For test-only work:
+
+```bash
+python3 -m pip install -e ".[test]"
+```
+
+Optional convenience installer:
 
 ```bash
 ./install_textual_plus.sh
 ```
 
-The installer will:
-
-- create a local virtual environment in `.venv`
-- install Python dependencies
-- install the package in editable mode
-- create launchers at `~/.local/bin/textual-plus` and `~/.local/bin/tp`
-- add `~/.local/bin` to your shell `PATH`
-- add `alias tp="textual-plus"` to your shell profile
-
-The installer updates your shell profile automatically. On bash this is typically `~/.bashrc` or `~/.bash_profile`. On zsh it is typically `~/.zshrc`.
-
-After installation, reload your shell:
-
-```bash
-source ~/.bashrc
-```
-
-If your shell uses a different profile, source that file instead.
+The installer creates `.venv` in the project and launchers at `~/.local/bin/textual-plus` and `~/.local/bin/tp`, but it does not edit your shell profile. Add `~/.local/bin` to `PATH` yourself if you want the launcher commands available globally.
 
 You can then run:
 
@@ -132,7 +133,6 @@ The status bar confirms when the file has been saved.
 Important current limitation:
 
 - Saving only works for files that were opened from disk.
-- There is no `Save As` flow yet.
 - There is no prompt on quit yet for unsaved buffers.
 
 ## Switching Between Open Files
@@ -279,7 +279,6 @@ If the directory is wrong, quit Textual_plus and relaunch it on the correct fold
 These are known current limitations:
 
 - No in-app workspace switcher yet
-- No save-as flow yet
 - No unsaved-changes quit prompt yet
 - Terminal behavior with `codex` still needs real interactive testing
 - Advanced editor features like search UI, split panes, and LSP are not built yet

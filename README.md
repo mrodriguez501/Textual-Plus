@@ -33,30 +33,35 @@ It provides:
 
 ## Installation
 
-Clone the repo and run the installer from the project root:
+The canonical install path is the package metadata in `pyproject.toml`.
+
+Install the current checkout:
 
 ```bash
 git clone git@github.com:mrodriguez501/Textual-Plus.git
 cd Textual-Plus
+python3 -m pip install .
+```
+
+Install the development toolchain used by the quality gate:
+
+```bash
+python3 -m pip install -e ".[dev]"
+```
+
+Run tests only:
+
+```bash
+python3 -m pip install -e ".[test]"
+```
+
+Optional convenience installer:
+
+```bash
 ./install_textual_plus.sh
 ```
 
-The installer will:
-
-- create a local virtual environment in `.venv`
-- install dependencies
-- install the package
-- create launchers in `~/.local/bin`
-- add `~/.local/bin` to your shell `PATH`
-- add `alias tp="textual-plus"` to your shell profile
-
-After installation, reload your shell:
-
-```bash
-source ~/.bashrc
-```
-
-If you use a different shell profile, source that file instead.
+That script creates a project-local virtual environment and drop-in launchers at `~/.local/bin/textual-plus` and `~/.local/bin/tp`, but it no longer edits your shell profile. Add `~/.local/bin` to `PATH` yourself if you want those launchers globally available.
 
 ## Launching
 
@@ -138,6 +143,12 @@ Install development tooling:
 python3 -m pip install -e ".[dev]"
 ```
 
+Install the test-only toolchain:
+
+```bash
+python3 -m pip install -e ".[test]"
+```
+
 Run the full local quality gate:
 
 ```bash
@@ -150,12 +161,13 @@ Build a release bundle:
 ./scripts/package_release.sh
 ```
 
+Build artifacts are written to `dist/` and copied with release docs into `release/textual-plus/`.
+
 ## Current Limitations
 
-- No save-as flow yet
 - No in-app folder switcher yet
 - Terminal workflows still need more real-world testing
 
 ## License
 
-Add a license file if you plan to distribute the project publicly.
+MIT. See `LICENSE`.
