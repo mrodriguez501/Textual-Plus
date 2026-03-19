@@ -241,7 +241,6 @@ class TerminalPane(Vertical, can_focus=True):
         if not self._mounted:
             return
         columns, rows = self._terminal_dimensions()
-        app = self.app
         self._terminal_counter += 1
         buffer = TerminalBuffer(
             name=f"term {self._terminal_counter}",
@@ -250,22 +249,26 @@ class TerminalPane(Vertical, can_focus=True):
         self.terminals.append(buffer)
         self.current_index = len(self.terminals) - 1
         self._follow_output = True
-        buffer.session.start(
-            columns=columns,
-            rows=rows,
-            on_output=lambda data, target=buffer: app.call_from_thread(
-                self._ingest_output,
-                target,
-                data,
-            ),
-            on_exit=lambda code, target=buffer: app.call_from_thread(
-                self._handle_exit,
-                target,
-                code,
-            ),
-        )
+        self._start_buffer_session(buffer, columns, rows)
         self._update_tabs()
         self._refresh_display()
+
+    def restart_current_terminal(self) -> bool:
+        buffer = self.current_terminal
+        if buffer is None or not self._mounted:
+            return False
+        try:
+            buffer.session.close()
+        except Exception:
+            pass
+
+        columns, rows = self._terminal_dimensions()
+        buffer.reset_session(TerminalSession(self.cwd, scrollback=self.scrollback))
+        self._follow_output = True
+        self._start_buffer_session(buffer, columns, rows)
+        self._update_tabs()
+        self._refresh_display()
+        return buffer.session.state != "crashed"
 
     def next_terminal(self) -> None:
         if len(self.terminals) < 2:
@@ -311,6 +314,23 @@ class TerminalPane(Vertical, can_focus=True):
         if buffer is self.current_terminal:
             self._refresh_display()
 
+    def _start_buffer_session(self, buffer: TerminalBuffer, columns: int, rows: int) -> None:
+        app = self.app
+        buffer.session.start(
+            columns=columns,
+            rows=rows,
+            on_output=lambda data, target=buffer: app.call_from_thread(
+                self._ingest_output,
+                target,
+                data,
+            ),
+            on_exit=lambda code, target=buffer: app.call_from_thread(
+                self._handle_exit,
+                target,
+                code,
+            ),
+        )
+
     def _refresh_display(self) -> None:
         try:
             self.display_widget.sync_terminal(self.current_terminal, self._follow_output)
@@ -354,6 +374,11 @@ class TerminalPane(Vertical, can_focus=True):
         if payload is None:
             return
 
+        if not self._ensure_current_terminal_ready():
+            event.stop()
+            event.prevent_default()
+            return
+
         self._follow_output = True
         terminal.session.feed(payload)
         event.stop()
@@ -374,6 +399,11 @@ class TerminalPane(Vertical, can_focus=True):
     def on_paste(self, event: Paste) -> None:
         terminal = self.current_terminal
         if terminal is None:
+            return
+
+        if not self._ensure_current_terminal_ready():
+            event.stop()
+            event.prevent_default()
             return
 
         self._follow_output = True
@@ -409,12 +439,24 @@ class TerminalPane(Vertical, can_focus=True):
         terminal = self.current_terminal
         if terminal is None:
             return False
+        if not self._ensure_current_terminal_ready():
+            return False
         self._follow_output = True
         terminal.session.feed(text)
         return True
 
     def add_path(self, path: str) -> bool:
         return self.insert_text(f"{shlex.quote(path)} ")
+
+    def _ensure_current_terminal_ready(self) -> bool:
+        terminal = self.current_terminal
+        if terminal is None:
+            return False
+
+        if terminal.session.state in {"active", "starting"}:
+            return True
+
+        return self.restart_current_terminal()
 
     def _terminal_dimensions(self, size: Size | None = None) -> tuple[int, int]:
         current_size = size or self.display_widget.size

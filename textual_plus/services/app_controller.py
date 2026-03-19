@@ -142,8 +142,20 @@ class EditorComponent(BaseComponent):
     def close_current(self) -> None:
         self.widget.close_current()
 
-    def close_path(self, path: Path) -> None:
-        self.widget.close_path(path)
+    def close_path(self, path: Path, force: bool = False) -> bool:
+        return self.widget.close_path(path, force=force)
+
+    def close_current_safely(self) -> bool:
+        return self.widget.close_current()
+
+    def close_path_safely(self, path: Path) -> bool:
+        return self.widget.close_path(path)
+
+    def dirty_buffer_names(self) -> list[str]:
+        return [buffer.name for buffer in self.widget.dirty_buffers()]
+
+    def is_path_dirty(self, path: Path) -> bool:
+        return self.widget.is_path_dirty(path)
 
     def insert_text(self, text: str) -> bool:
         return self.widget.insert_text(text)
@@ -221,6 +233,14 @@ class TerminalComponent(BaseComponent):
         elif closing is not None:
             self.app.status_bar.set_status(f"Closed {closing.name}; focus: {current.name}")
 
+    def restart_current(self) -> None:
+        if self.widget.restart_current_terminal():
+            current = self.widget.current_terminal
+            name = "terminal" if current is None else current.name
+            self.app.status_bar.set_status(f"Restarted {name}")
+            return
+        self.app.status_bar.set_status("Unable to restart terminal")
+
     def insert_text(self, text: str) -> bool:
         return self.widget.insert_text(text)
 
@@ -281,7 +301,7 @@ class AppController:
         return self.editor.run("previous buffer", self.editor.previous_buffer)
 
     def close_buffer(self) -> bool:
-        return self.editor.run("close buffer", self.editor.close_current)
+        return self.editor.run("close buffer", self.editor.close_current_safely)
 
     def toggle_terminal(self) -> bool:
         return self.terminal.run("toggle terminal", self.terminal.toggle_visibility)
@@ -301,6 +321,12 @@ class AppController:
     def close_terminal(self) -> bool:
         return self.terminal.run("close terminal", self.terminal.close_current)
 
+    def restart_terminal(self) -> bool:
+        return self.terminal.run("restart terminal", self.terminal.restart_current)
+
+    def request_quit(self) -> bool:
+        return self.editor.run("quit", self._request_quit)
+
     def handle_tree_context_action(self, path: Path, action: str | None) -> bool:
         if action is None:
             return True
@@ -315,12 +341,14 @@ class AppController:
         return True
 
     def _delete_tree_file(self, path: Path) -> None:
+        if self.editor.is_path_dirty(path) and not self.editor.close_path_safely(path):
+            return
         try:
             delete_file(path)
         except ValueError as exc:
             self.app.status_bar.set_status(str(exc))
             return
-        self.editor.close_path(path)
+        self.editor.close_path(path, force=True)
         self.tree.widget.reload_root()
         self.app.status_bar.set_status(f"Deleted: {relative_workspace_path(self.state.workspace.root, path)}")
 
@@ -373,3 +401,12 @@ class AppController:
             self.app._workspace_watcher = None
         for terminal in self.app.query(TerminalPane):
             self.terminal.run("close terminal session", terminal.close_session)
+
+    def _request_quit(self) -> None:
+        dirty_buffers = self.editor.dirty_buffer_names()
+        if dirty_buffers:
+            names = ", ".join(dirty_buffers[:3])
+            suffix = "" if len(dirty_buffers) <= 3 else ", ..."
+            self.app.status_bar.set_status(f"Unsaved buffers: {names}{suffix}. Save or discard before quitting.")
+            return
+        self.app.exit()

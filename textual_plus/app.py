@@ -135,6 +135,9 @@ class TextualPlusApp(App):
     def action_close_terminal(self) -> None:
         self.controller.close_terminal()
 
+    def action_quit(self) -> None:
+        self.controller.request_quit()
+
     def _handle_tree_context_action(self, path: Path, action: str | None) -> None:
         self.controller.handle_tree_context_action(path, action)
 

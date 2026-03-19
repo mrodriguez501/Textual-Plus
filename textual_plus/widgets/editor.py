@@ -79,6 +79,17 @@ class EditorView(Vertical):
         self.focus_editor()
         return True
 
+    def dirty_buffers(self) -> list[Buffer]:
+        self._sync_from_editor()
+        return [buffer for buffer in self.buffers if buffer.dirty]
+
+    def has_dirty_buffers(self) -> bool:
+        return any(buffer.dirty for buffer in self.dirty_buffers())
+
+    def is_path_dirty(self, path: Path) -> bool:
+        self._sync_from_editor()
+        return any(buffer.path == path and buffer.dirty for buffer in self.buffers)
+
     def open_path(self, path: Path) -> None:
         for index, buffer in enumerate(self.buffers):
             if buffer.path == path:
@@ -108,36 +119,48 @@ class EditorView(Vertical):
         self.post_message(self.BufferSaved(buffer))
         self.post_message(self.EditorStatus(f"Saved {buffer.path.name}"))
 
-    def close_current(self) -> None:
+    def close_current(self, force: bool = False) -> bool:
         if self.current_index < 0:
-            return
-        buffer = self.buffers.pop(self.current_index)
+            return True
+        buffer = self.current_buffer
+        if buffer is None:
+            return True
+        if buffer.dirty and not force:
+            self.post_message(self.EditorStatus(f"Unsaved changes in {buffer.name}; save or discard before closing."))
+            return False
+
+        self.buffers.pop(self.current_index)
         if not self.buffers:
             self.current_index = -1
             self._show_empty_state()
             self.post_message(self.EditorStatus(f"Closed {buffer.name}"))
-            return
+            return True
         self.current_index = min(self.current_index, len(self.buffers) - 1)
         self._switch_to(self.current_index)
         self.post_message(self.EditorStatus(f"Closed {buffer.name}"))
+        return True
 
-    def close_path(self, path: Path) -> None:
+    def close_path(self, path: Path, force: bool = False) -> bool:
         for index, buffer in enumerate(self.buffers):
             if buffer.path != path:
                 continue
+            if buffer.dirty and not force:
+                self.post_message(self.EditorStatus(f"Unsaved changes in {buffer.name}; save or discard before deleting."))
+                return False
             self.buffers.pop(index)
             if not self.buffers:
                 self.current_index = -1
                 self._show_empty_state()
-                return
+                return True
             if index < self.current_index:
                 self.current_index -= 1
             elif index == self.current_index:
                 self.current_index = min(index, len(self.buffers) - 1)
                 self._switch_to(self.current_index)
-                return
+                return True
             self.tabs.update_tabs(self.buffers, self.current_index)
-            return
+            return True
+        return True
 
     def next_buffer(self) -> None:
         if len(self.buffers) < 2:
@@ -186,11 +209,15 @@ class EditorView(Vertical):
         if buffer is None or self._loading_buffer:
             return
         try:
-            buffer.text = self.editor.text
+            editor = self.editor
+        except Exception:
+            return
+        try:
+            buffer.text = editor.text
         except Exception:
             pass
         try:
-            buffer.cursor_location = self.editor.cursor_location
+            buffer.cursor_location = editor.cursor_location
         except Exception:
             pass
 

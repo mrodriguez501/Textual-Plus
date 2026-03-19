@@ -11,6 +11,10 @@ class TerminalBuffer:
     session: TerminalSession
     exited_code: int | None = None
 
+    def reset_session(self, session: TerminalSession) -> None:
+        self.session = session
+        self.exited_code = None
+
     @property
     def display_name(self) -> str:
         if self.session.state == "crashed":
