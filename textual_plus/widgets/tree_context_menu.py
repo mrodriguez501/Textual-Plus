@@ -44,7 +44,7 @@ class TreeContextMenu(ModalScreen[str | None]):
                 Option("Delete", id="delete_path", disabled=self.is_root),
                 Option("Copy Relative Path", id="copy_relative_path"),
                 Option("Paste Relative Path", id="paste_relative_path"),
-                Option("Add To Terminal", id="add_to_terminal"),
+                Option("Open In Terminal", id="add_to_terminal"),
                 id="tree-context-options",
             ),
             width=34,
