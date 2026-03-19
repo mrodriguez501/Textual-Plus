@@ -46,6 +46,11 @@ KEY_MAP = {
 
 APP_SHORTCUTS = {
     "ctrl+s",
+    "ctrl+k",
+    "ctrl+f",
+    "ctrl+shift+f",
+    "ctrl+shift+o",
+    "ctrl+shift+r",
     "ctrl+o",
     "ctrl+e",
     "ctrl+t",

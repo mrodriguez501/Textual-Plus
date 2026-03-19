@@ -31,7 +31,12 @@ from textual_plus.services.commands import (
     RequestTreeRefresh,
     ScheduleTreeRefresh,
     SaveFile,
+    SearchCurrentFile,
+    SearchProject,
+    ShowCommandPalette,
     ShowEditorStatus,
+    ShowFileLauncher,
+    ShowRecentFiles,
     TreeContextAction,
     ToggleTerminal,
 )
@@ -133,6 +138,21 @@ class TextualPlusApp(App):
 
     def action_save_file(self) -> None:
         self.controller.dispatch(SaveFile())
+
+    def action_show_command_palette(self) -> None:
+        self.controller.dispatch(ShowCommandPalette())
+
+    def action_show_file_launcher(self) -> None:
+        self.controller.dispatch(ShowFileLauncher())
+
+    def action_show_recent_files(self) -> None:
+        self.controller.dispatch(ShowRecentFiles())
+
+    def action_search_current_file(self) -> None:
+        self.controller.dispatch(SearchCurrentFile())
+
+    def action_search_project(self) -> None:
+        self.controller.dispatch(SearchProject())
 
     def action_focus_tree(self) -> None:
         self.controller.dispatch(FocusTree())

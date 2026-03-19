@@ -28,9 +28,22 @@ from textual_plus.services.commands import (
     RestartTerminal,
     SaveFile,
     ScheduleTreeRefresh,
+    SearchCurrentFile,
+    SearchProject,
+    ShowCommandPalette,
     ShowEditorStatus,
+    ShowFileLauncher,
+    ShowRecentFiles,
     ToggleTerminal,
     TreeContextAction,
+)
+from textual_plus.services.launcher import (
+    LauncherItem,
+    build_file_items,
+    build_recent_file_items,
+    filter_launcher_items,
+    search_text_items,
+    search_workspace_items,
 )
 from textual_plus.services.workspace import (
     WorkspaceState,
@@ -43,6 +56,7 @@ from textual_plus.services.workspace import (
 from textual_plus.widgets.confirm_dialog import ConfirmDialog
 from textual_plus.widgets.editor import EditorView
 from textual_plus.widgets.file_tree import FileTree
+from textual_plus.widgets.launcher_dialog import LauncherDialog
 from textual_plus.widgets.path_input_dialog import PathInputDialog
 from textual_plus.widgets.terminal import TerminalPane
 from textual_plus.widgets.tree_context_menu import TreeContextMenu
@@ -364,6 +378,11 @@ class AppController:
             ShowEditorStatus,
             lambda command: self.editor.run("editor status", lambda: self.editor.show_status(command.text)),
         )
+        self.bus.register(ShowCommandPalette, lambda _command: self.show_command_palette())
+        self.bus.register(ShowFileLauncher, lambda _command: self.show_file_launcher())
+        self.bus.register(ShowRecentFiles, lambda _command: self.show_recent_files())
+        self.bus.register(SearchCurrentFile, lambda _command: self.search_current_file())
+        self.bus.register(SearchProject, lambda _command: self.search_project())
         self.bus.register(FocusTree, lambda _command: self.focus_tree())
         self.bus.register(FocusEditor, lambda _command: self.focus_editor())
         self.bus.register(FocusTerminal, lambda _command: self.focus_terminal())
@@ -410,6 +429,153 @@ class AppController:
 
     def focus_terminal(self) -> bool:
         return self.terminal.run("focus terminal", self.terminal.toggle_focus_mode)
+
+    def show_command_palette(self) -> bool:
+        return self.editor.run("show command palette", self._show_command_palette)
+
+    def show_file_launcher(self) -> bool:
+        return self.tree.run("show file launcher", self._show_file_launcher)
+
+    def show_recent_files(self) -> bool:
+        return self.tree.run("show recent files", self._show_recent_files)
+
+    def search_current_file(self) -> bool:
+        return self.editor.run("search current file", self._search_current_file)
+
+    def search_project(self) -> bool:
+        return self.tree.run("search project", self._search_project)
+
+    def _show_command_palette(self) -> None:
+        items = [
+            LauncherItem("command:save_file", "Save current file", "Write the active buffer", "Command", "save write"),
+            LauncherItem("command:show_file_launcher", "Open file", "Jump to a workspace file", "Command", "open file"),
+            LauncherItem("command:show_recent_files", "Recent files", "Switch to a recently opened file", "Command", "recent files"),
+            LauncherItem("command:search_current_file", "Search current file", "Find text in the active editor buffer", "Command", "find search file"),
+            LauncherItem("command:search_project", "Project search", "Search text across workspace files", "Command", "find search project"),
+            LauncherItem("command:focus_tree", "Focus file tree", "Move focus to the file tree", "Command", "focus tree"),
+            LauncherItem("command:focus_editor", "Focus editor", "Move focus to the editor", "Command", "focus editor"),
+            LauncherItem("command:focus_terminal", "Focus terminal", "Toggle terminal focus mode", "Command", "focus terminal"),
+            LauncherItem("command:toggle_terminal", "Toggle terminal", "Show or hide the terminal pane", "Command", "terminal"),
+            LauncherItem("command:new_terminal", "New terminal", "Open another terminal tab", "Command", "terminal new"),
+            LauncherItem("command:reload_tree", "Reload file tree", "Refresh workspace files", "Command", "reload tree refresh"),
+            LauncherItem("command:quit", "Quit", "Exit the application", "Command", "quit exit"),
+        ]
+        self.app.push_screen(
+            LauncherDialog(
+                "Command palette",
+                "Run commands without leaving the keyboard.",
+                lambda query, source=items: filter_launcher_items(source, query, limit=12),
+                placeholder="Type a command",
+                empty_message="No commands match that query.",
+            ),
+            callback=self._handle_command_palette_selection,
+        )
+
+    def _show_file_launcher(self) -> None:
+        items = build_file_items(self.state.workspace)
+        self.app.push_screen(
+            LauncherDialog(
+                "Open file",
+                "Fuzzy match files in the workspace. Recent files stay at the top.",
+                lambda query, source=items: filter_launcher_items(source, query, limit=18),
+                placeholder="Type a file name or path",
+                empty_message="No workspace files match that query.",
+            ),
+            callback=self._handle_file_launcher_selection,
+        )
+
+    def _show_recent_files(self) -> None:
+        items = build_recent_file_items(self.state.workspace)
+        self.app.push_screen(
+            LauncherDialog(
+                "Recent files",
+                "Switch back to a file you opened recently.",
+                lambda query, source=items: filter_launcher_items(source, query, limit=12),
+                placeholder="Type to filter recent files",
+                empty_message="No recent files are available yet.",
+            ),
+            callback=self._handle_file_launcher_selection,
+        )
+
+    def _search_current_file(self) -> None:
+        path = self.editor.widget.current_path
+        if path is None:
+            self.app.set_status("Open a file before searching in the editor.")
+            return
+        text = self.editor.widget.current_text
+        relative = relative_workspace_path(self.state.workspace.root, path)
+        self.app.push_screen(
+            LauncherDialog(
+                "Search current file",
+                f"Find text in {relative}.",
+                lambda query, buffer_text=text: search_text_items(
+                    buffer_text,
+                    query,
+                    id_prefix="buffer",
+                    detail_prefix="",
+                    limit=40,
+                ),
+                placeholder="Type text to find",
+                empty_message="Type a query to search this file.",
+            ),
+            callback=self._handle_current_file_search_selection,
+        )
+
+    def _search_project(self) -> None:
+        self.app.push_screen(
+            LauncherDialog(
+                "Project search",
+                "Search text across workspace files.",
+                lambda query: search_workspace_items(self.state.workspace, query, limit=50),
+                placeholder="Type text to search the workspace",
+                empty_message="Type a query to search the workspace.",
+            ),
+            callback=self._handle_project_search_selection,
+        )
+
+    def _handle_command_palette_selection(self, selection: str | None) -> None:
+        if selection is None:
+            return
+        command_name = selection.removeprefix("command:")
+        command_map: dict[str, type[AppCommand]] = {
+            "save_file": SaveFile,
+            "show_file_launcher": ShowFileLauncher,
+            "show_recent_files": ShowRecentFiles,
+            "search_current_file": SearchCurrentFile,
+            "search_project": SearchProject,
+            "focus_tree": FocusTree,
+            "focus_editor": FocusEditor,
+            "focus_terminal": FocusTerminal,
+            "toggle_terminal": ToggleTerminal,
+            "new_terminal": NewTerminal,
+            "reload_tree": ReloadTree,
+            "quit": QuitApp,
+        }
+        command_type = command_map.get(command_name)
+        if command_type is None:
+            return
+        self.dispatch(command_type())
+
+    def _handle_file_launcher_selection(self, selection: str | None) -> None:
+        if selection is None:
+            return
+        self.dispatch(OpenPath(self.state.workspace.root / selection))
+
+    def _handle_current_file_search_selection(self, selection: str | None) -> None:
+        if selection is None:
+            return
+        _prefix, line_number, column = selection.split(":", maxsplit=2)
+        if self.editor.widget.move_cursor_to(int(line_number), int(column)):
+            self.app.set_status(f"Moved to line {line_number}")
+
+    def _handle_project_search_selection(self, selection: str | None) -> None:
+        if selection is None:
+            return
+        relative_path, line_number, column = selection.rsplit(":", maxsplit=2)
+        path = self.state.workspace.root / relative_path
+        self.dispatch(OpenPath(path))
+        if self.editor.widget.move_cursor_to(int(line_number), int(column)):
+            self.app.set_status(f"Opened {relative_path}:{line_number}")
 
     def save_file(self) -> bool:
         return self.editor.run("save file", self.editor.save_current)

@@ -14,6 +14,11 @@ from textual_plus.widgets.editor_tabs import EditorTabs
 
 
 class EditorView(Vertical):
+    EMPTY_STATE_TEXT = (
+        "Open a file from the tree or press Ctrl+Shift+O to jump to a file.\n"
+        "Press Ctrl+K for commands, Ctrl+F to search the active file, and Ctrl+Shift+F to search the workspace."
+    )
+
     class BufferActivated(Message):
         def __init__(self, buffer: Buffer) -> None:
             self.buffer = buffer
@@ -37,7 +42,7 @@ class EditorView(Vertical):
 
     def compose(self) -> ComposeResult:
         yield EditorTabs(id="editor-tabs")
-        yield Static("Open a file from the tree to begin editing.", id="empty-state")
+        yield Static(self.EMPTY_STATE_TEXT, id="empty-state")
         yield self._build_text_area()
 
     def _build_text_area(self) -> TextArea:
@@ -70,6 +75,17 @@ class EditorView(Vertical):
 
     def focus_editor(self) -> None:
         self.editor.focus()
+
+    @property
+    def current_path(self) -> Path | None:
+        buffer = self.current_buffer
+        return None if buffer is None else buffer.path
+
+    @property
+    def current_text(self) -> str:
+        self._sync_from_editor()
+        buffer = self.current_buffer
+        return "" if buffer is None else buffer.text
 
     def insert_text(self, text: str) -> bool:
         buffer = self.current_buffer
@@ -376,6 +392,15 @@ class EditorView(Vertical):
             return None
         return self.buffers[self.current_index]
 
+    def move_cursor_to(self, line_number: int, column: int = 1) -> bool:
+        if self.current_buffer is None:
+            return False
+        line_index = max(line_number - 1, 0)
+        column_index = max(column - 1, 0)
+        self.editor.move_cursor((line_index, column_index), center=True)
+        self.focus_editor()
+        return True
+
     def _switch_to(self, index: int) -> None:
         self._sync_from_editor()
         self.current_index = index
@@ -424,6 +449,7 @@ class EditorView(Vertical):
     def _show_empty_state(self) -> None:
         self.empty_state.display = True
         self.editor.display = False
+        self.empty_state.update(self.EMPTY_STATE_TEXT)
         self.tabs.update_tabs([], -1)
 
     def on_mount(self) -> None:

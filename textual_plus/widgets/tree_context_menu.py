@@ -1,30 +1,20 @@
 from __future__ import annotations
 
 from textual.app import ComposeResult
-from textual.containers import Container
 from textual.screen import ModalScreen
-from textual.widgets import OptionList, Static
+from textual.widgets import OptionList
 from textual.widgets.option_list import Option
+
+from textual_plus.widgets.modal_dialog import MODAL_CSS, dialog_container, dialog_title
 
 
 class TreeContextMenu(ModalScreen[str | None]):
-    CSS = """
-    TreeContextMenu {
-        align: center middle;
-        background: rgba(5, 10, 14, 0.72);
-    }
-
+    CSS = (
+        MODAL_CSS
+        + """
     #tree-context-dialog {
         width: 34;
         height: auto;
-        padding: 1;
-        border: solid #4f6b88;
-        background: #101822;
-    }
-
-    #tree-context-title {
-        padding: 0 0 1 0;
-        color: #d7e0ea;
     }
 
     #tree-context-options {
@@ -32,6 +22,7 @@ class TreeContextMenu(ModalScreen[str | None]):
         max-height: 8;
     }
     """
+    )
 
     BINDINGS = [("escape", "dismiss(None)", "Close")]
 
@@ -40,10 +31,11 @@ class TreeContextMenu(ModalScreen[str | None]):
         self.target_name = target_name
         self.is_file = is_file
         self.is_root = is_root
+        self.add_class("modal-backdrop")
 
     def compose(self) -> ComposeResult:
-        yield Container(
-            Static(f"Actions for {self.target_name}", id="tree-context-title"),
+        yield dialog_container(
+            dialog_title(f"Actions for {self.target_name}", "tree-context-title"),
             OptionList(
                 Option("New File", id="create_file"),
                 Option("New Folder", id="create_folder"),
@@ -55,7 +47,8 @@ class TreeContextMenu(ModalScreen[str | None]):
                 Option("Add To Terminal", id="add_to_terminal"),
                 id="tree-context-options",
             ),
-            id="tree-context-dialog",
+            width=34,
+            dialog_id="tree-context-dialog",
         )
 
     def on_mount(self) -> None:

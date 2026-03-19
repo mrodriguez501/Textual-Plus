@@ -1,5 +1,10 @@
 BINDINGS = [
     ("ctrl+s", "save_file", "Save"),
+    ("ctrl+k", "show_command_palette", "Commands"),
+    ("ctrl+shift+o", "show_file_launcher", "Open File"),
+    ("ctrl+shift+r", "show_recent_files", "Recent Files"),
+    ("ctrl+f", "search_current_file", "Find In File"),
+    ("ctrl+shift+f", "search_project", "Project Search"),
     ("ctrl+o", "focus_tree", "Tree"),
     ("ctrl+e", "focus_editor", "Editor"),
     ("ctrl+t", "focus_terminal", "Terminal Zoom"),

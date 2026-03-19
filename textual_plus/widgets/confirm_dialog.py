@@ -1,40 +1,27 @@
 from __future__ import annotations
 
 from textual.app import ComposeResult
-from textual.containers import Container
 from textual.screen import ModalScreen
-from textual.widgets import OptionList, Static
+from textual.widgets import OptionList
 from textual.widgets.option_list import Option
+
+from textual_plus.widgets.modal_dialog import MODAL_CSS, dialog_container, dialog_message, dialog_title
 
 
 class ConfirmDialog(ModalScreen[str | None]):
-    CSS = """
-    ConfirmDialog {
-        align: center middle;
-        background: rgba(5, 10, 14, 0.72);
-    }
-
+    CSS = (
+        MODAL_CSS
+        + """
     #confirm-dialog {
-        width: 52;
+        width: 54;
         height: auto;
-        padding: 1;
-        border: solid;
-        background: #101822;
-    }
-
-    #confirm-title {
-        padding: 0 0 1 0;
-        text-style: bold;
-    }
-
-    #confirm-message {
-        padding: 0 0 1 0;
     }
 
     #confirm-options {
         height: auto;
     }
     """
+    )
 
     BINDINGS = [("escape", "dismiss('cancel')", "Cancel")]
 
@@ -43,16 +30,18 @@ class ConfirmDialog(ModalScreen[str | None]):
         self.title = title
         self.message = message
         self.options = options
+        self.add_class("modal-backdrop")
 
     def compose(self) -> ComposeResult:
-        yield Container(
-            Static(self.title, id="confirm-title"),
-            Static(self.message, id="confirm-message"),
+        yield dialog_container(
+            dialog_title(self.title, "confirm-title"),
+            dialog_message(self.message, "confirm-message"),
             OptionList(
                 *(Option(label, id=option_id) for option_id, label in self.options),
                 id="confirm-options",
             ),
-            id="confirm-dialog",
+            width=54,
+            dialog_id="confirm-dialog",
         )
 
     def on_mount(self) -> None:

@@ -39,6 +39,31 @@ class ShowEditorStatus(AppCommand):
 
 
 @dataclass(slots=True)
+class ShowCommandPalette(AppCommand):
+    pass
+
+
+@dataclass(slots=True)
+class ShowFileLauncher(AppCommand):
+    pass
+
+
+@dataclass(slots=True)
+class ShowRecentFiles(AppCommand):
+    pass
+
+
+@dataclass(slots=True)
+class SearchCurrentFile(AppCommand):
+    pass
+
+
+@dataclass(slots=True)
+class SearchProject(AppCommand):
+    pass
+
+
+@dataclass(slots=True)
 class TreeContextAction(AppCommand):
     path: Path
     action: str | None

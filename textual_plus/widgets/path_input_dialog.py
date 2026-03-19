@@ -1,33 +1,20 @@
 from __future__ import annotations
 
 from textual.app import ComposeResult
-from textual.containers import Container, Horizontal
+from textual.containers import Horizontal
 from textual.screen import ModalScreen
-from textual.widgets import Button, Input, Static
+from textual.widgets import Button, Input
+
+from textual_plus.widgets.modal_dialog import MODAL_CSS, dialog_container, dialog_message, dialog_title
 
 
 class PathInputDialog(ModalScreen[str | None]):
-    CSS = """
-    PathInputDialog {
-        align: center middle;
-        background: rgba(5, 10, 14, 0.72);
-    }
-
+    CSS = (
+        MODAL_CSS
+        + """
     #path-input-dialog {
         width: 72;
         height: auto;
-        padding: 1;
-        border: solid #4f6b88;
-        background: #101822;
-    }
-
-    #path-input-title {
-        padding: 0 0 1 0;
-        text-style: bold;
-    }
-
-    #path-input-message {
-        padding: 0 0 1 0;
     }
 
     #path-input-field {
@@ -39,6 +26,7 @@ class PathInputDialog(ModalScreen[str | None]):
         height: auto;
     }
     """
+    )
 
     BINDINGS = [("escape", "dismiss(None)", "Cancel")]
 
@@ -57,18 +45,20 @@ class PathInputDialog(ModalScreen[str | None]):
         self.value = value
         self.placeholder = placeholder
         self.submit_label = submit_label
+        self.add_class("modal-backdrop")
 
     def compose(self) -> ComposeResult:
-        yield Container(
-            Static(self.title, id="path-input-title"),
-            Static(self.message, id="path-input-message"),
+        yield dialog_container(
+            dialog_title(self.title, "path-input-title"),
+            dialog_message(self.message, "path-input-message"),
             Input(self.value, placeholder=self.placeholder, id="path-input-field"),
             Horizontal(
                 Button("Cancel", id="cancel", variant="default"),
                 Button(self.submit_label, id="submit", variant="primary"),
                 id="path-input-actions",
             ),
-            id="path-input-dialog",
+            width=72,
+            dialog_id="path-input-dialog",
         )
 
     def on_mount(self) -> None:
