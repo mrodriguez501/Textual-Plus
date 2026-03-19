@@ -7,6 +7,8 @@ from textual import events
 from textual.message import Message
 from textual.widgets import DirectoryTree
 
+from textual_plus.services.workspace import WorkspaceState
+
 
 class FileTree(DirectoryTree):
     class ContextRequested(Message):
@@ -14,8 +16,10 @@ class FileTree(DirectoryTree):
             self.path = path
             super().__init__()
 
-    def __init__(self, root_path: Path) -> None:
+    def __init__(self, workspace: WorkspaceState) -> None:
+        root_path = workspace.root
         super().__init__(str(root_path), id="file-tree")
+        self.workspace = workspace
         self.root_path = root_path
         self.active_path: Path | None = None
 
@@ -26,6 +30,9 @@ class FileTree(DirectoryTree):
     def set_active_path(self, path: Path | None) -> None:
         self.active_path = path
         self.refresh()
+
+    def filter_paths(self, paths) -> list[Path]:
+        return [path for path in paths if not self.workspace.should_ignore(path)]
 
     def render_label(self, node, base_style, style) -> Text:
         label = super().render_label(node, base_style, style)

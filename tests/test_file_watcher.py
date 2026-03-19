@@ -28,3 +28,17 @@ def test_workspace_change_handler_ignores_modified_events() -> None:
     handler.on_modified(FileModifiedEvent("/tmp/example.py"))
 
     assert calls == []
+
+
+def test_workspace_change_handler_ignores_excluded_paths() -> None:
+    calls: list[str] = []
+    handler = WorkspaceChangeHandler(
+        lambda: calls.append("changed"),
+        should_ignore=lambda path: ".git" in path.parts or path.name == "ignored.py",
+    )
+
+    handler.on_created(FileCreatedEvent("/tmp/.git"))
+    handler.on_deleted(FileDeletedEvent("/tmp/ignored.py"))
+    handler.on_moved(FileMovedEvent("/tmp/.git/index", "/tmp/.git/index.lock"))
+
+    assert calls == []

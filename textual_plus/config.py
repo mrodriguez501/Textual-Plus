@@ -11,6 +11,7 @@ class AppConfig:
     terminal_scrollback: int = 2000
     watch_workspace: bool = True
     log_dir: Path | None = None
+    workspace_excludes: tuple[str, ...] = ()
 
 
 def resolve_workspace(raw_path: str | None) -> Path:

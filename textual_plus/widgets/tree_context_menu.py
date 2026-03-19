@@ -35,16 +35,21 @@ class TreeContextMenu(ModalScreen[str | None]):
 
     BINDINGS = [("escape", "dismiss(None)", "Close")]
 
-    def __init__(self, target_name: str, is_file: bool) -> None:
+    def __init__(self, target_name: str, *, is_file: bool, is_root: bool = False) -> None:
         super().__init__()
         self.target_name = target_name
         self.is_file = is_file
+        self.is_root = is_root
 
     def compose(self) -> ComposeResult:
         yield Container(
             Static(f"Actions for {self.target_name}", id="tree-context-title"),
             OptionList(
-                Option("Delete File", id="delete_file", disabled=not self.is_file),
+                Option("New File", id="create_file"),
+                Option("New Folder", id="create_folder"),
+                Option("Rename", id="rename_path", disabled=self.is_root),
+                Option("Move", id="move_path", disabled=self.is_root),
+                Option("Delete", id="delete_path", disabled=self.is_root),
                 Option("Copy Relative Path", id="copy_relative_path"),
                 Option("Paste Relative Path", id="paste_relative_path"),
                 Option("Add To Terminal", id="add_to_terminal"),

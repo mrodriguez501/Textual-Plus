@@ -272,6 +272,94 @@ class EditorView(Vertical):
             return True
         return True
 
+    def open_paths_under(self, root: Path) -> list[Path]:
+        paths: list[Path] = []
+        for buffer in self.buffers:
+            if buffer.path is None:
+                continue
+            if buffer.path == root:
+                paths.append(buffer.path)
+                continue
+            try:
+                buffer.path.relative_to(root)
+            except ValueError:
+                continue
+            paths.append(buffer.path)
+        return paths
+
+    def dirty_paths_under(self, root: Path) -> list[Path]:
+        self._sync_from_editor()
+        dirty_paths: list[Path] = []
+        for buffer in self.buffers:
+            if buffer.path is None or not buffer.dirty:
+                continue
+            if buffer.path == root:
+                dirty_paths.append(buffer.path)
+                continue
+            try:
+                buffer.path.relative_to(root)
+            except ValueError:
+                continue
+            dirty_paths.append(buffer.path)
+        return dirty_paths
+
+    def save_paths(self, paths: list[Path]) -> bool:
+        for path in paths:
+            if not self.save_path(path):
+                return False
+        return True
+
+    def close_paths_under(self, root: Path, force: bool = False) -> bool:
+        self._sync_from_editor()
+        targets = set(self.open_paths_under(root))
+        if not targets:
+            return True
+        original_current_path = None if self.current_buffer is None else self.current_buffer.path
+        retained_buffers = [buffer for buffer in self.buffers if buffer.path not in targets]
+        removed_current = original_current_path in targets
+        self.buffers = retained_buffers
+        if not self.buffers:
+            self.current_index = -1
+            self._show_empty_state()
+            return True
+        if removed_current:
+            self.current_index = min(self.current_index, len(self.buffers) - 1)
+            self._switch_to(self.current_index)
+            return True
+        if original_current_path is not None:
+            for index, buffer in enumerate(self.buffers):
+                if buffer.path == original_current_path:
+                    self.current_index = index
+                    self.tabs.update_tabs(self.buffers, self.current_index)
+                    return True
+        self.current_index = min(self.current_index, len(self.buffers) - 1)
+        self.tabs.update_tabs(self.buffers, self.current_index)
+        return True
+
+    def remap_path(self, old_path: Path, new_path: Path) -> None:
+        changed = False
+        for buffer in self.buffers:
+            if buffer.path is None:
+                continue
+            mapped_path: Path | None = None
+            if buffer.path == old_path:
+                mapped_path = new_path
+            else:
+                try:
+                    relative = buffer.path.relative_to(old_path)
+                except ValueError:
+                    relative = None
+                if relative is not None:
+                    mapped_path = new_path / relative
+            if mapped_path is None:
+                continue
+            buffer.path = mapped_path
+            buffer.language = detect_language(mapped_path)
+            buffer.capture_disk_state()
+            changed = True
+        if changed:
+            self.tabs.update_tabs(self.buffers, self.current_index)
+
     def next_buffer(self) -> None:
         if len(self.buffers) < 2:
             return

@@ -184,28 +184,31 @@ def test_delete_dirty_file_uses_confirmation_dialog(tmp_path: Path) -> None:
         def reload_root(self) -> None:
             self.reloaded = True
 
+        def set_active_path(self, path: Path | None) -> None:
+            self.active_path = path
+
     class EditorStub:
         def __init__(self) -> None:
             self.current_buffer = Buffer(path=target, dirty=True)
-            self.saved_path: Path | None = None
-            self.closed_path: Path | None = None
+            self.saved_paths: list[Path] = []
+            self.closed_root: Path | None = None
 
-        def is_path_dirty(self, path: Path) -> bool:
-            return path == target
+        def dirty_paths_under(self, path: Path) -> list[Path]:
+            return [target] if path == target else []
 
-        def save_path(self, path: Path) -> bool:
-            self.saved_path = path
+        def save_paths(self, paths: list[Path]) -> bool:
+            self.saved_paths.extend(paths)
             return True
 
-        def close_path(self, path: Path, force: bool = False) -> bool:
-            self.closed_path = path if force else None
+        def close_paths_under(self, path: Path, force: bool = False) -> bool:
+            self.closed_root = path if force else None
             return True
 
     status = StatusBarStub()
     tree = FileTreeStub()
     editor = EditorStub()
     captured: dict[str, object] = {}
-    original_delete_file = app_controller_module.delete_file
+    original_delete_path = app_controller_module.delete_path
 
     def query_one(selector, *args, **kwargs):
         if selector is StatusBar:
@@ -218,16 +221,16 @@ def test_delete_dirty_file_uses_confirmation_dialog(tmp_path: Path) -> None:
 
     app.query_one = query_one  # type: ignore[assignment]
     app.push_screen = lambda screen, callback=None: captured.update(screen=screen, callback=callback)  # type: ignore[assignment]
-    app_controller_module.delete_file = lambda path: deleted.append(path)
+    app_controller_module.delete_path = lambda root, path: deleted.append(path)
 
     try:
-        assert app.controller.handle_tree_context_action(target, "delete_file") is True
+        assert app.controller.handle_tree_context_action(target, "delete_path") is True
         callback = captured["callback"]
         assert callable(callback)
         callback("save")
     finally:
-        app_controller_module.delete_file = original_delete_file
+        app_controller_module.delete_path = original_delete_path
 
-    assert editor.saved_path == target
-    assert editor.closed_path == target
+    assert editor.saved_paths == [target]
+    assert editor.closed_root == target
     assert deleted == [target]

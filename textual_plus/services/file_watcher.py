@@ -8,24 +8,44 @@ from watchdog.observers import Observer
 
 
 class WorkspaceChangeHandler(FileSystemEventHandler):
-    def __init__(self, on_change: Callable[[], None]) -> None:
+    def __init__(
+        self,
+        on_change: Callable[[], None],
+        *,
+        should_ignore: Callable[[Path], bool] | None = None,
+    ) -> None:
         self._on_change = on_change
+        self._should_ignore = should_ignore or (lambda _path: False)
         super().__init__()
 
-    def on_created(self, event) -> None:
+    def _path_changed(self, *raw_paths: str) -> None:
+        paths = [Path(raw_path) for raw_path in raw_paths if raw_path]
+        if not paths:
+            return
+        if all(self._should_ignore(path) for path in paths):
+            return
         self._on_change()
+
+    def on_created(self, event) -> None:
+        self._path_changed(event.src_path)
 
     def on_deleted(self, event) -> None:
-        self._on_change()
+        self._path_changed(event.src_path)
 
     def on_moved(self, event) -> None:
-        self._on_change()
+        self._path_changed(event.src_path, event.dest_path)
 
 
 class WorkspaceWatcher:
-    def __init__(self, root: Path, on_change: Callable[[], None]) -> None:
+    def __init__(
+        self,
+        root: Path,
+        on_change: Callable[[], None],
+        *,
+        should_ignore: Callable[[Path], bool] | None = None,
+    ) -> None:
         self.root = root
-        self._handler = WorkspaceChangeHandler(on_change)
+        self._handler = WorkspaceChangeHandler(on_change, should_ignore=should_ignore)
         self._observer: Observer | None = None
         self.last_error: str | None = None
 

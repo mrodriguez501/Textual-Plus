@@ -4,11 +4,18 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable
 
-from textual_plus.services.files import delete_file
-from textual_plus.services.workspace import WorkspaceState
+from textual_plus.services.workspace import (
+    WorkspaceState,
+    create_file,
+    create_folder,
+    delete_path,
+    move_path,
+    rename_path,
+)
 from textual_plus.widgets.confirm_dialog import ConfirmDialog
 from textual_plus.widgets.editor import EditorView
 from textual_plus.widgets.file_tree import FileTree
+from textual_plus.widgets.path_input_dialog import PathInputDialog
 from textual_plus.widgets.terminal import TerminalPane
 from textual_plus.widgets.tree_context_menu import TreeContextMenu
 
@@ -104,7 +111,11 @@ class TreeComponent(BaseComponent):
     def open_context_menu(self, path: Path) -> None:
         relative_path = relative_workspace_path(self.state.workspace.root, path)
         self.app.push_screen(
-            TreeContextMenu(relative_path, path.is_file()),
+            TreeContextMenu(
+                relative_path,
+                is_file=path.is_file(),
+                is_root=path.resolve(strict=False) == self.state.workspace.root.resolve(),
+            ),
             callback=lambda action, target=path: self.app.controller.handle_tree_context_action(target, action),
         )
 
@@ -169,6 +180,12 @@ class EditorComponent(BaseComponent):
     def is_path_dirty(self, path: Path) -> bool:
         return self.widget.is_path_dirty(path)
 
+    def dirty_paths_under(self, path: Path) -> list[Path]:
+        return self.widget.dirty_paths_under(path)
+
+    def open_paths_under(self, path: Path) -> list[Path]:
+        return self.widget.open_paths_under(path)
+
     def current_buffer_name(self) -> str | None:
         buffer = self.widget.current_buffer
         return None if buffer is None else buffer.name
@@ -181,6 +198,15 @@ class EditorComponent(BaseComponent):
 
     def insert_text(self, text: str) -> bool:
         return self.widget.insert_text(text)
+
+    def save_paths(self, paths: list[Path]) -> bool:
+        return self.widget.save_paths(paths)
+
+    def close_paths_under(self, path: Path, force: bool = False) -> bool:
+        return self.widget.close_paths_under(path, force=force)
+
+    def remap_path(self, old_path: Path, new_path: Path) -> None:
+        self.widget.remap_path(old_path, new_path)
 
     @property
     def has_focus_within(self) -> bool:
@@ -358,8 +384,16 @@ class AppController:
     def handle_tree_context_action(self, path: Path, action: str | None) -> bool:
         if action is None:
             return True
-        if action == "delete_file":
-            return self.tree.run("delete file", lambda: self._delete_tree_file(path))
+        if action == "create_file":
+            return self.tree.run("create file", lambda: self._prompt_create_file(path))
+        if action == "create_folder":
+            return self.tree.run("create folder", lambda: self._prompt_create_folder(path))
+        if action == "rename_path":
+            return self.tree.run("rename path", lambda: self._prompt_rename_path(path))
+        if action == "move_path":
+            return self.tree.run("move path", lambda: self._prompt_move_path(path))
+        if action == "delete_path":
+            return self.tree.run("delete path", lambda: self._confirm_delete_path(path))
         if action == "copy_relative_path":
             return self.tree.run("copy relative path", lambda: self._copy_relative_path(path))
         if action == "paste_relative_path":
@@ -368,17 +402,158 @@ class AppController:
             return self.terminal.run("add path to terminal", lambda: self._add_path_to_terminal(path))
         return True
 
-    def _delete_tree_file(self, path: Path) -> None:
-        if self.editor.is_path_dirty(path):
-            self._confirm_delete_dirty_path(path)
+    def _prompt_create_file(self, path: Path) -> None:
+        parent = path if path.is_dir() else path.parent
+        relative_parent = relative_workspace_path(self.state.workspace.root, parent)
+        self.app.push_screen(
+            PathInputDialog(
+                "New file",
+                f"Create a file under {relative_parent}",
+                placeholder="relative/path.py",
+                submit_label="Create",
+            ),
+            callback=lambda value, target=parent: self._handle_create_file(target, value),
+        )
+
+    def _handle_create_file(self, parent: Path, value: str | None) -> None:
+        if value is None:
             return
         try:
-            delete_file(path)
+            created_path = create_file(self.state.workspace.root, value, base_dir=parent)
         except ValueError as exc:
-            self.app.report_warning("tree", "delete file", str(exc), path=path, status_text=str(exc))
+            self.app.report_warning("tree", "create file", str(exc), path=parent, status_text=str(exc))
             return
-        self.editor.close_path(path, force=True)
         self.tree.widget.reload_root()
+        self.editor.open_path(created_path)
+        self.tree.set_active_path(created_path)
+        self.app.set_status(f"Created file: {relative_workspace_path(self.state.workspace.root, created_path)}")
+
+    def _prompt_create_folder(self, path: Path) -> None:
+        parent = path if path.is_dir() else path.parent
+        relative_parent = relative_workspace_path(self.state.workspace.root, parent)
+        self.app.push_screen(
+            PathInputDialog(
+                "New folder",
+                f"Create a folder under {relative_parent}",
+                placeholder="relative/folder",
+                submit_label="Create",
+            ),
+            callback=lambda value, target=parent: self._handle_create_folder(target, value),
+        )
+
+    def _handle_create_folder(self, parent: Path, value: str | None) -> None:
+        if value is None:
+            return
+        try:
+            created_path = create_folder(self.state.workspace.root, value, base_dir=parent)
+        except ValueError as exc:
+            self.app.report_warning("tree", "create folder", str(exc), path=parent, status_text=str(exc))
+            return
+        self.tree.widget.reload_root()
+        self.tree.set_active_path(created_path)
+        self.app.set_status(f"Created folder: {relative_workspace_path(self.state.workspace.root, created_path)}")
+
+    def _prompt_rename_path(self, path: Path) -> None:
+        self.app.push_screen(
+            PathInputDialog(
+                "Rename",
+                f"Rename {relative_workspace_path(self.state.workspace.root, path)}",
+                value=path.name,
+                placeholder="new-name",
+                submit_label="Rename",
+            ),
+            callback=lambda value, target=path: self._handle_rename_path(target, value),
+        )
+
+    def _handle_rename_path(self, path: Path, value: str | None) -> None:
+        if value is None:
+            return
+        try:
+            renamed_path = rename_path(self.state.workspace.root, path, value)
+        except ValueError as exc:
+            self.app.report_warning("tree", "rename path", str(exc), path=path, status_text=str(exc))
+            return
+        self.editor.remap_path(path, renamed_path)
+        self.tree.widget.reload_root()
+        self.tree.set_active_path(renamed_path)
+        self.app.set_status(f"Renamed to: {relative_workspace_path(self.state.workspace.root, renamed_path)}")
+
+    def _prompt_move_path(self, path: Path) -> None:
+        self.app.push_screen(
+            PathInputDialog(
+                "Move",
+                f"Move {relative_workspace_path(self.state.workspace.root, path)} to",
+                value=relative_workspace_path(self.state.workspace.root, path),
+                placeholder="target/path",
+                submit_label="Move",
+            ),
+            callback=lambda value, target=path: self._handle_move_path(target, value),
+        )
+
+    def _handle_move_path(self, path: Path, value: str | None) -> None:
+        if value is None:
+            return
+        try:
+            moved_path = move_path(self.state.workspace.root, path, value)
+        except ValueError as exc:
+            self.app.report_warning("tree", "move path", str(exc), path=path, status_text=str(exc))
+            return
+        self.editor.remap_path(path, moved_path)
+        self.tree.widget.reload_root()
+        self.tree.set_active_path(moved_path)
+        self.app.set_status(f"Moved to: {relative_workspace_path(self.state.workspace.root, moved_path)}")
+
+    def _confirm_delete_path(self, path: Path) -> None:
+        dirty_paths = self.editor.dirty_paths_under(path)
+        target_name = relative_workspace_path(self.state.workspace.root, path)
+        if dirty_paths:
+            self.app.push_screen(
+                ConfirmDialog(
+                    "Delete with unsaved changes",
+                    f"{target_name} contains unsaved buffers. Save before deleting, discard changes, or cancel?",
+                    [
+                        ("save", "Save And Delete"),
+                        ("discard", "Discard And Delete"),
+                        ("cancel", "Cancel"),
+                    ],
+                ),
+                callback=lambda choice, target=path, dirty=dirty_paths: self._handle_delete_path_confirmation(
+                    target,
+                    dirty,
+                    choice,
+                ),
+            )
+            return
+        self.app.push_screen(
+            ConfirmDialog(
+                "Delete path",
+                f"Delete {target_name}?",
+                [("delete", "Delete"), ("cancel", "Cancel")],
+            ),
+            callback=lambda choice, target=path: self._handle_delete_clean_path_confirmation(target, choice),
+        )
+
+    def _handle_delete_clean_path_confirmation(self, path: Path, choice: str | None) -> None:
+        if choice != "delete":
+            return
+        self._perform_delete_path(path)
+
+    def _handle_delete_path_confirmation(self, path: Path, dirty_paths: list[Path], choice: str | None) -> None:
+        if choice in {None, "cancel"}:
+            return
+        if choice == "save" and not self.editor.run("save files", lambda: self.editor.save_paths(dirty_paths)):
+            return
+        self._perform_delete_path(path)
+
+    def _perform_delete_path(self, path: Path) -> None:
+        try:
+            delete_path(self.state.workspace.root, path)
+        except ValueError as exc:
+            self.app.report_warning("tree", "delete path", str(exc), path=path, status_text=str(exc))
+            return
+        self.editor.close_paths_under(path, force=True)
+        self.tree.widget.reload_root()
+        self.tree.set_active_path(None)
         self.app.set_status(f"Deleted: {relative_workspace_path(self.state.workspace.root, path)}")
 
     def _copy_relative_path(self, path: Path) -> None:
@@ -463,36 +638,6 @@ class AppController:
             return
         if choice == "discard":
             self.editor.run("close buffer", lambda: self.editor.widget.close_current(force=True))
-
-    def _confirm_delete_dirty_path(self, path: Path) -> None:
-        name = path.name
-        self.app.push_screen(
-            ConfirmDialog(
-                "Delete file with unsaved changes",
-                f"{name} has unsaved changes. Save before deleting, discard changes, or cancel?",
-                [
-                    ("save", "Save And Delete"),
-                    ("discard", "Discard And Delete"),
-                    ("cancel", "Cancel"),
-                ],
-            ),
-            callback=lambda choice, target=path: self._handle_delete_dirty_path_confirmation(target, choice),
-        )
-
-    def _handle_delete_dirty_path_confirmation(self, path: Path, choice: str | None) -> None:
-        if choice == "cancel" or choice is None:
-            return
-        if choice == "save" and not self.editor.run("save file", lambda: self.editor.save_path(path)):
-            return
-        if choice in {"save", "discard"}:
-            try:
-                delete_file(path)
-            except ValueError as exc:
-                self.app.report_warning("tree", "delete file", str(exc), path=path, status_text=str(exc))
-                return
-            self.editor.close_path(path, force=True)
-            self.tree.widget.reload_root()
-            self.app.set_status(f"Deleted: {relative_workspace_path(self.state.workspace.root, path)}")
 
     def _confirm_quit_dirty_buffers(self, dirty_buffers: list[str]) -> None:
         names = ", ".join(dirty_buffers[:3])

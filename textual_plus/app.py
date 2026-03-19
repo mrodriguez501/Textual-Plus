@@ -26,7 +26,7 @@ class TextualPlusApp(App):
     def __init__(self, config: AppConfig) -> None:
         super().__init__()
         self.config = config
-        self.workspace = WorkspaceState(root=config.workspace)
+        self.workspace = WorkspaceState(root=config.workspace, extra_ignored_patterns=config.workspace_excludes)
         self.diagnostics = AppDiagnostics(config.workspace, log_dir=config.log_dir)
         self._workspace_watcher: WorkspaceWatcher | None = None
         self._tree_refresh_pending = False
@@ -35,7 +35,7 @@ class TextualPlusApp(App):
     def compose(self) -> ComposeResult:
         yield Vertical(
             Horizontal(
-                FileTree(self.config.workspace),
+                FileTree(self.workspace),
                 Vertical(
                     EditorView(),
                     TerminalPane(self.config.workspace, scrollback=self.config.terminal_scrollback),
@@ -76,6 +76,7 @@ class TextualPlusApp(App):
             self._workspace_watcher = WorkspaceWatcher(
                 self.config.workspace,
                 self.controller.request_tree_refresh,
+                should_ignore=self.workspace.should_ignore,
             )
             try:
                 self._workspace_watcher.start()
