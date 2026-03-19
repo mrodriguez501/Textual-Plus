@@ -3,7 +3,6 @@ from __future__ import annotations
 import shlex
 from pathlib import Path
 
-from rich.segment import Segment
 from textual.app import ComposeResult
 from textual.containers import Vertical
 from textual.events import Key, MouseScrollDown, MouseScrollUp, Paste
@@ -12,12 +11,22 @@ from textual.scroll_view import ScrollView
 from textual.strip import Strip
 
 from textual_plus.services.terminal_buffers import TerminalBuffer
-from textual_plus.services.terminal_renderer import build_terminal_buffer_strips
-from textual_plus.services.terminal_renderer import build_terminal_strips
-from textual_plus.services.terminal_renderer import compute_terminal_dimensions
-from textual_plus.services.terminal_renderer import render_terminal_text
+from textual_plus.services.terminal_renderer import (
+    build_terminal_buffer_strips,
+    build_terminal_strips,
+    compute_terminal_dimensions,
+    render_terminal_text,
+)
 from textual_plus.services.terminal_session import TerminalSession
 from textual_plus.widgets.terminal_tabs import TerminalTabs
+
+__all__ = [
+    "TerminalDisplay",
+    "TerminalPane",
+    "build_terminal_strips",
+    "compute_terminal_dimensions",
+    "render_terminal_text",
+]
 
 
 KEY_MAP = {
@@ -283,15 +292,16 @@ class TerminalPane(Vertical, can_focus=True):
                 self.display_widget.invalidate_cache()
             self.display_widget.sync_terminal(self.current_terminal, self._follow_output)
         except Exception as exc:
+            error = exc
             self.border_subtitle = "terminal degraded"
             self._report_terminal_issue(
                 "render-exception",
-                f"{type(exc).__name__}: {exc}",
+                f"{type(error).__name__}: {error}",
                 lambda: self.app.report_exception(
                     "terminal",
                     "render terminal",
-                    exc,
-                    status_text=f"Terminal render degraded: {type(exc).__name__}",
+                    error,
+                    status_text=f"Terminal render degraded: {type(error).__name__}",
                 ),
             )
             return

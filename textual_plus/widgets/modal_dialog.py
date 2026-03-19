@@ -3,7 +3,6 @@ from __future__ import annotations
 from textual.containers import Container
 from textual.widgets import Static
 
-
 MODAL_CSS = """
 Screen {
     layers: base overlay;

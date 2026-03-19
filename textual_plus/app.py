@@ -29,16 +29,16 @@ from textual_plus.services.commands import (
     ReloadTreeFromWatcher,
     RequestTreeContext,
     RequestTreeRefresh,
-    ScheduleTreeRefresh,
     SaveFile,
+    ScheduleTreeRefresh,
     SearchCurrentFile,
     SearchProject,
     ShowCommandPalette,
     ShowEditorStatus,
     ShowFileLauncher,
     ShowRecentFiles,
-    TreeContextAction,
     ToggleTerminal,
+    TreeContextAction,
 )
 from textual_plus.services.diagnostics import AppDiagnostics, DiagnosticRecord
 from textual_plus.services.file_watcher import WorkspaceWatcher
@@ -48,6 +48,8 @@ from textual_plus.widgets.editor import EditorView
 from textual_plus.widgets.file_tree import FileTree
 from textual_plus.widgets.status_bar import StatusBar
 from textual_plus.widgets.terminal import TerminalPane
+
+__all__ = ["TextualPlusApp", "main", "relative_workspace_path"]
 
 
 class TextualPlusApp(App):

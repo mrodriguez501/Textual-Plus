@@ -5,8 +5,7 @@ from textual.geometry import Size
 
 from textual_plus.services.terminal_buffers import TerminalBuffer
 from textual_plus.services.terminal_session import TerminalSession
-from textual_plus.widgets.terminal import compute_terminal_dimensions
-from textual_plus.widgets.terminal import TerminalPane
+from textual_plus.widgets.terminal import TerminalPane, compute_terminal_dimensions
 
 
 def test_terminal_dimensions_fall_back_to_inner_box_size() -> None:
@@ -88,3 +87,32 @@ def test_terminal_insert_text_restarts_before_feeding() -> None:
 
     assert pane.insert_text("echo hi") is True
     assert fed == ["echo hi"]
+
+
+def test_terminal_insert_text_returns_false_when_restart_leaves_session_unavailable() -> None:
+    pane = TerminalPane(Path("."))
+    pane._mounted = True
+    pane._update_tabs = lambda: None  # type: ignore[assignment]
+    pane._refresh_display = lambda force=False: None  # type: ignore[assignment]
+    pane._terminal_dimensions = lambda size=None: (80, 24)  # type: ignore[assignment]
+
+    class DummySession:
+        def __init__(self) -> None:
+            self.state = "exited"
+
+        def close(self) -> None:
+            self.state = "closed"
+
+        def feed(self, text: str) -> None:
+            raise AssertionError(f"feed should not be called with {text!r}")
+
+    buffer = TerminalBuffer(name="term 1", session=DummySession())  # type: ignore[arg-type]
+    pane.terminals = [buffer]
+    pane.current_index = 0
+
+    def fake_start(target: TerminalBuffer, columns: int, rows: int) -> None:
+        target.session.state = "crashed"
+
+    pane._start_buffer_session = fake_start  # type: ignore[assignment]
+
+    assert pane.insert_text("echo hi") is False

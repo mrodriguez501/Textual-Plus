@@ -4,14 +4,18 @@ from collections.abc import Callable
 
 from rich.text import Text
 from textual.app import ComposeResult
-from textual.containers import Horizontal
 from textual.events import Key
 from textual.screen import ModalScreen
 from textual.widgets import Input, OptionList, Static
 from textual.widgets.option_list import Option
 
 from textual_plus.services.launcher import LauncherItem
-from textual_plus.widgets.modal_dialog import MODAL_CSS, dialog_container, dialog_message, dialog_title
+from textual_plus.widgets.modal_dialog import (
+    MODAL_CSS,
+    dialog_container,
+    dialog_message,
+    dialog_title,
+)
 
 
 class LauncherDialog(ModalScreen[str | None]):

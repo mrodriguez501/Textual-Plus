@@ -5,7 +5,12 @@ from textual.screen import ModalScreen
 from textual.widgets import OptionList
 from textual.widgets.option_list import Option
 
-from textual_plus.widgets.modal_dialog import MODAL_CSS, dialog_container, dialog_message, dialog_title
+from textual_plus.widgets.modal_dialog import (
+    MODAL_CSS,
+    dialog_container,
+    dialog_message,
+    dialog_title,
+)
 
 
 class ConfirmDialog(ModalScreen[str | None]):

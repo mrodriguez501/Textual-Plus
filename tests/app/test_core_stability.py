@@ -1,8 +1,8 @@
 from pathlib import Path
 
+import textual_plus.services.app_controller as app_controller_module
 from textual_plus.app import TextualPlusApp
 from textual_plus.config import AppConfig
-import textual_plus.services.app_controller as app_controller_module
 from textual_plus.services.buffers import Buffer
 from textual_plus.services.file_watcher import WorkspaceWatcher
 from textual_plus.services.terminal_buffers import TerminalBuffer
@@ -234,3 +234,16 @@ def test_delete_dirty_file_uses_confirmation_dialog(tmp_path: Path) -> None:
     assert editor.saved_paths == [target]
     assert editor.closed_root == target
     assert deleted == [target]
+
+
+def test_schedule_tree_refresh_coalesces_pending_updates(tmp_path: Path) -> None:
+    app = TextualPlusApp(AppConfig(workspace=tmp_path, watch_workspace=False))
+    scheduled: list[tuple[float, object]] = []
+
+    app.set_timer = lambda delay, callback: scheduled.append((delay, callback))  # type: ignore[assignment]
+
+    app.controller.schedule_tree_refresh()
+    app.controller.schedule_tree_refresh()
+
+    assert len(scheduled) == 1
+    assert scheduled[0][0] == 0.15

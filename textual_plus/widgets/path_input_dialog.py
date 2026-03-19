@@ -5,7 +5,12 @@ from textual.containers import Horizontal
 from textual.screen import ModalScreen
 from textual.widgets import Button, Input
 
-from textual_plus.widgets.modal_dialog import MODAL_CSS, dialog_container, dialog_message, dialog_title
+from textual_plus.widgets.modal_dialog import (
+    MODAL_CSS,
+    dialog_container,
+    dialog_message,
+    dialog_title,
+)
 
 
 class PathInputDialog(ModalScreen[str | None]):

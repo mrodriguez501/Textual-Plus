@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-
 LANGUAGE_BY_NAME = {
     "dockerfile": "dockerfile",
     "makefile": "make",

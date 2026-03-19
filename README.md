@@ -132,10 +132,16 @@ Run from source:
 python3 -m textual_plus
 ```
 
-Run tests:
+Install development tooling:
 
 ```bash
-python3 -m pytest
+python3 -m pip install -e ".[dev]"
+```
+
+Run the full local quality gate:
+
+```bash
+./scripts/check.sh
 ```
 
 Build a release bundle:
@@ -147,7 +153,6 @@ Build a release bundle:
 ## Current Limitations
 
 - No save-as flow yet
-- No unsaved-changes prompt on quit
 - No in-app folder switcher yet
 - Terminal workflows still need more real-world testing
 
