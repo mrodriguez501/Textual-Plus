@@ -54,6 +54,11 @@ class ShowRecentFiles(AppCommand):
 
 
 @dataclass(slots=True)
+class ShowWorkspaceSwitcher(AppCommand):
+    pass
+
+
+@dataclass(slots=True)
 class SearchCurrentFile(AppCommand):
     pass
 

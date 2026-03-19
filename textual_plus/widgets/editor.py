@@ -257,6 +257,16 @@ class EditorView(Vertical):
             buffer.refresh_disk_state()
         self.tabs.update_tabs(self.buffers, self.current_index)
 
+    def reset_workspace(self) -> None:
+        self.buffers.clear()
+        self.current_index = -1
+        self._loading_buffer = False
+        try:
+            self.editor.load_text("")
+        except Exception:
+            self.editor.text = ""
+        self._show_empty_state()
+
     def close_current(self, force: bool = False) -> bool:
         if self.current_index < 0:
             return True

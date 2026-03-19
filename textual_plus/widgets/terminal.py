@@ -421,6 +421,21 @@ class TerminalPane(Vertical, can_focus=True):
         for terminal in self.terminals:
             terminal.session.close()
 
+    def reset_workspace(self, cwd: Path) -> None:
+        self.close_session()
+        self.cwd = cwd
+        self.terminals.clear()
+        self.current_index = -1
+        self._terminal_counter = 0
+        self._follow_output = True
+        self._last_issue_key = None
+        self.border_subtitle = None
+        if self._mounted:
+            self.new_terminal()
+            return
+        self._update_tabs()
+        self._refresh_display(force=True)
+
     def on_unmount(self) -> None:
         self._mounted = False
         self.close_session()

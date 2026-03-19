@@ -298,3 +298,106 @@ def test_paste_relative_path_uses_shell_safe_terminal_insert(tmp_path: Path) -> 
     assert terminal.added == ["folder name/draft file.py"]
     assert terminal.focused is True
     assert status.text == "Pasted shell-safe path into terminal: folder name/draft file.py"
+
+
+def test_open_workspace_switches_widgets_and_state(tmp_path: Path) -> None:
+    app = TextualPlusApp(AppConfig(workspace=tmp_path, watch_workspace=False))
+    target = tmp_path / "other-project"
+    target.mkdir()
+
+    class StatusBarStub:
+        def __init__(self) -> None:
+            self.messages: list[str] = []
+
+        def set_status(self, text: str) -> None:
+            self.messages.append(text)
+
+        def set_diagnostics(self, text: str | None) -> None:
+            self.diagnostics = text
+
+    class TreeStub:
+        def __init__(self) -> None:
+            self.workspace = None
+
+        def set_workspace(self, workspace) -> None:
+            self.workspace = workspace
+
+    class EditorStub:
+        def __init__(self) -> None:
+            self.reset_count = 0
+
+        def dirty_buffers(self) -> list[Buffer]:
+            return []
+
+        def reset_workspace(self) -> None:
+            self.reset_count += 1
+
+    class TerminalStub:
+        def __init__(self) -> None:
+            self.reset_paths: list[Path] = []
+
+        def reset_workspace(self, path: Path) -> None:
+            self.reset_paths.append(path)
+
+    status = StatusBarStub()
+    tree = TreeStub()
+    editor = EditorStub()
+    terminal = TerminalStub()
+
+    def query_one(selector, *args, **kwargs):
+        if selector is StatusBar:
+            return status
+        if selector is EditorView:
+            return editor
+        if selector is TerminalPane:
+            return terminal
+        if selector.__name__ == "FileTree":
+            return tree
+        raise AssertionError(f"Unexpected selector: {selector!r}")
+
+    app.query_one = query_one  # type: ignore[assignment]
+
+    app.controller._handle_workspace_switcher_selection(str(target))
+
+    assert app.workspace.root == target
+    assert app.controller.state.workspace.root == target
+    assert tree.workspace.root == target
+    assert editor.reset_count == 1
+    assert terminal.reset_paths == [target]
+    assert status.messages[-1] == f"Workspace: {target}"
+
+
+def test_open_workspace_prompts_for_dirty_buffers(tmp_path: Path) -> None:
+    app = TextualPlusApp(AppConfig(workspace=tmp_path, watch_workspace=False))
+    target = tmp_path / "other-project"
+    target.mkdir()
+
+    class StatusBarStub:
+        def set_status(self, text: str) -> None:
+            self.text = text
+
+        def set_diagnostics(self, text: str | None) -> None:
+            self.diagnostics = text
+
+    class EditorStub:
+        def dirty_buffers(self) -> list[Buffer]:
+            return [Buffer(path=Path("draft.py"), dirty=True)]
+
+    status = StatusBarStub()
+    editor = EditorStub()
+    captured: dict[str, object] = {}
+
+    def query_one(selector, *args, **kwargs):
+        if selector is StatusBar:
+            return status
+        if selector is EditorView:
+            return editor
+        raise AssertionError(f"Unexpected selector: {selector!r}")
+
+    app.query_one = query_one  # type: ignore[assignment]
+    app.push_screen = lambda screen, callback=None: captured.update(screen=screen, callback=callback)  # type: ignore[assignment]
+
+    app.controller._handle_workspace_switcher_selection(str(target))
+
+    callback = captured["callback"]
+    assert callable(callback)

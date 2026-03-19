@@ -5,4 +5,4 @@
 - Added default and configurable workspace ignore rules and applied them to both the tree and watcher refresh path.
 - Improved watcher behavior by coalescing refresh requests and filtering noisy filesystem events before they trigger tree reloads.
 - Added regression coverage for workspace operations, controller delete flows, and watcher ignore behavior.
-- Logged the remaining active-file reveal and fine-grained subtree refresh work as backlog under the final UX and state-management pass rather than blocking the next roadmap item.
+- Follow-up backlog is now narrower: active-path reveal has been improved and in-app workspace switching is available, while fine-grained subtree refresh remains future polish rather than a blocker.

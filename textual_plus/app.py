@@ -37,6 +37,7 @@ from textual_plus.services.commands import (
     ShowEditorStatus,
     ShowFileLauncher,
     ShowRecentFiles,
+    ShowWorkspaceSwitcher,
     ToggleTerminal,
     TreeContextAction,
 )
@@ -149,6 +150,9 @@ class TextualPlusApp(App):
 
     def action_show_recent_files(self) -> None:
         self.controller.dispatch(ShowRecentFiles())
+
+    def action_show_workspace_switcher(self) -> None:
+        self.controller.dispatch(ShowWorkspaceSwitcher())
 
     def action_search_current_file(self) -> None:
         self.controller.dispatch(SearchCurrentFile())

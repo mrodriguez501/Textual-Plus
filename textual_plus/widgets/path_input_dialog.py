@@ -45,21 +45,21 @@ class PathInputDialog(ModalScreen[str | None]):
         submit_label: str = "Submit",
     ) -> None:
         super().__init__()
-        self.title = title
-        self.message = message
-        self.value = value
-        self.placeholder = placeholder
-        self.submit_label = submit_label
+        self.dialog_title_text = title
+        self.dialog_message_text = message
+        self.initial_value = value
+        self.input_placeholder = placeholder
+        self.submit_button_label = submit_label
         self.add_class("modal-backdrop")
 
     def compose(self) -> ComposeResult:
         yield dialog_container(
-            dialog_title(self.title, "path-input-title"),
-            dialog_message(self.message, "path-input-message"),
-            Input(self.value, placeholder=self.placeholder, id="path-input-field"),
+            dialog_title(self.dialog_title_text, "path-input-title"),
+            dialog_message(self.dialog_message_text, "path-input-message"),
+            Input(self.initial_value, placeholder=self.input_placeholder, id="path-input-field"),
             Horizontal(
                 Button("Cancel", id="cancel", variant="default"),
-                Button(self.submit_label, id="submit", variant="primary"),
+                Button(self.submit_button_label, id="submit", variant="primary"),
                 id="path-input-actions",
             ),
             width=72,

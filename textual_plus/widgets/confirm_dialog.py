@@ -32,15 +32,15 @@ class ConfirmDialog(ModalScreen[str | None]):
 
     def __init__(self, title: str, message: str, options: list[tuple[str, str]]) -> None:
         super().__init__()
-        self.title = title
-        self.message = message
+        self.dialog_title_text = title
+        self.dialog_message_text = message
         self.options = options
         self.add_class("modal-backdrop")
 
     def compose(self) -> ComposeResult:
         yield dialog_container(
-            dialog_title(self.title, "confirm-title"),
-            dialog_message(self.message, "confirm-message"),
+            dialog_title(self.dialog_title_text, "confirm-title"),
+            dialog_message(self.dialog_message_text, "confirm-message"),
             OptionList(
                 *(Option(label, id=option_id) for option_id, label in self.options),
                 id="confirm-options",

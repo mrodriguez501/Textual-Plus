@@ -34,9 +34,11 @@ from textual_plus.services.commands import (
     ShowEditorStatus,
     ShowFileLauncher,
     ShowRecentFiles,
+    ShowWorkspaceSwitcher,
     ToggleTerminal,
     TreeContextAction,
 )
+from textual_plus.services.file_watcher import WorkspaceWatcher
 from textual_plus.services.launcher import (
     LauncherItem,
     build_file_items,
@@ -381,6 +383,7 @@ class AppController:
         self.bus.register(ShowCommandPalette, lambda _command: self.show_command_palette())
         self.bus.register(ShowFileLauncher, lambda _command: self.show_file_launcher())
         self.bus.register(ShowRecentFiles, lambda _command: self.show_recent_files())
+        self.bus.register(ShowWorkspaceSwitcher, lambda _command: self.show_workspace_switcher())
         self.bus.register(SearchCurrentFile, lambda _command: self.search_current_file())
         self.bus.register(SearchProject, lambda _command: self.search_project())
         self.bus.register(FocusTree, lambda _command: self.focus_tree())
@@ -439,6 +442,9 @@ class AppController:
     def show_recent_files(self) -> bool:
         return self.tree.run("show recent files", self._show_recent_files)
 
+    def show_workspace_switcher(self) -> bool:
+        return self.tree.run("show workspace switcher", self._show_workspace_switcher)
+
     def search_current_file(self) -> bool:
         return self.editor.run("search current file", self._search_current_file)
 
@@ -449,6 +455,7 @@ class AppController:
         items = [
             LauncherItem("command:save_file", "Save current file", "Write the active buffer", "Command", "save write"),
             LauncherItem("command:show_file_launcher", "Open file", "Jump to a workspace file", "Command", "open file"),
+            LauncherItem("command:show_workspace_switcher", "Open folder", "Switch to a different workspace directory", "Command", "open folder workspace project"),
             LauncherItem("command:show_recent_files", "Recent files", "Switch to a recently opened file", "Command", "recent files"),
             LauncherItem("command:search_current_file", "Search current file", "Find text in the active editor buffer", "Command", "find search file"),
             LauncherItem("command:search_project", "Project search", "Search text across workspace files", "Command", "find search project"),
@@ -497,6 +504,18 @@ class AppController:
             callback=self._handle_file_launcher_selection,
         )
 
+    def _show_workspace_switcher(self) -> None:
+        self.app.push_screen(
+            PathInputDialog(
+                "Open folder",
+                "Switch to another workspace directory.",
+                value=str(self.state.workspace.root),
+                placeholder="/path/to/project",
+                submit_label="Open",
+            ),
+            callback=self._handle_workspace_switcher_selection,
+        )
+
     def _search_current_file(self) -> None:
         path = self.editor.widget.current_path
         if path is None:
@@ -540,6 +559,7 @@ class AppController:
         command_map: dict[str, type[AppCommand]] = {
             "save_file": SaveFile,
             "show_file_launcher": ShowFileLauncher,
+            "show_workspace_switcher": ShowWorkspaceSwitcher,
             "show_recent_files": ShowRecentFiles,
             "search_current_file": SearchCurrentFile,
             "search_project": SearchProject,
@@ -576,6 +596,107 @@ class AppController:
         self.dispatch(OpenPath(path))
         if self.editor.widget.move_cursor_to(int(line_number), int(column)):
             self.app.set_status(f"Opened {relative_path}:{line_number}")
+
+    def _handle_workspace_switcher_selection(self, selection: str | None) -> None:
+        if selection is None:
+            return
+        target = Path(selection).expanduser()
+        if not target.exists():
+            self.app.report_warning(
+                "tree",
+                "open workspace",
+                f"Folder does not exist: {target}",
+                path=target,
+                status_text=f"Folder does not exist: {target}",
+            )
+            return
+        if not target.is_dir():
+            self.app.report_warning(
+                "tree",
+                "open workspace",
+                f"Not a folder: {target}",
+                path=target,
+                status_text=f"Not a folder: {target}",
+            )
+            return
+        resolved = target.resolve()
+        if resolved == self.state.workspace.root.resolve():
+            self.app.set_status(f"Workspace already open: {resolved}")
+            return
+        dirty_buffers = self.editor.dirty_buffer_names()
+        if dirty_buffers:
+            names = ", ".join(dirty_buffers[:3])
+            suffix = "" if len(dirty_buffers) <= 3 else ", ..."
+            self.app.push_screen(
+                ConfirmDialog(
+                    "Open folder with unsaved buffers",
+                    f"You have unsaved buffers: {names}{suffix}. What do you want to do?",
+                    [
+                        ("save", "Save All And Open"),
+                        ("discard", "Discard And Open"),
+                        ("cancel", "Cancel"),
+                    ],
+                ),
+                callback=lambda choice, path=resolved, dirty_count=len(dirty_buffers): self._handle_workspace_switch_confirmation(
+                    path,
+                    dirty_count,
+                    choice,
+                ),
+            )
+            return
+        self._switch_workspace(resolved)
+
+    def _handle_workspace_switch_confirmation(
+        self,
+        path: Path,
+        dirty_count: int,
+        choice: str | None,
+    ) -> None:
+        if choice in {None, "cancel"}:
+            return
+        if choice == "save":
+            saved = {"count": 0}
+            if not self.editor.run("save all", lambda: saved.__setitem__("count", self.editor.save_dirty_buffers())):
+                return
+            if saved["count"] < dirty_count:
+                self.app.set_status("Open folder canceled: some buffers could not be saved.")
+                return
+        self._switch_workspace(path)
+
+    def _switch_workspace(self, path: Path) -> None:
+        if self.app._workspace_watcher is not None:
+            self.app._workspace_watcher.stop()
+            self.app._workspace_watcher = None
+
+        workspace = WorkspaceState(root=path, extra_ignored_patterns=self.app.config.workspace_excludes)
+        self.app.config.workspace = path
+        self.app.workspace = workspace
+        self.state.workspace = workspace
+        self.app.diagnostics.workspace = path
+        self.app.sub_title = str(path)
+
+        self.tree.widget.set_workspace(workspace)
+        self.editor.widget.reset_workspace()
+        self.terminal.widget.reset_workspace(path)
+        self.state.terminal_fullscreen = False
+
+        if self.app.config.watch_workspace:
+            self.app._workspace_watcher = WorkspaceWatcher(
+                path,
+                lambda: self.dispatch(RequestTreeRefresh()),
+                should_ignore=workspace.should_ignore,
+            )
+            try:
+                self.app._workspace_watcher.start()
+            except Exception as exc:
+                self.app.report_exception(
+                    component="watcher",
+                    action="start workspace watcher",
+                    exc=exc,
+                    status_text=f"Workspace watcher unavailable: {type(exc).__name__}",
+                )
+
+        self.app.set_status(f"Workspace: {path}")
 
     def save_file(self) -> bool:
         return self.editor.run("save file", self.editor.save_current)

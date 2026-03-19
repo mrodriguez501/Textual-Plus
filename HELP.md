@@ -133,7 +133,7 @@ The status bar confirms when the file has been saved.
 Important current limitation:
 
 - Saving only works for files that were opened from disk.
-- There is no prompt on quit yet for unsaved buffers.
+- Quitting with dirty buffers now asks whether to save, discard, or cancel.
 
 ## Switching Between Open Files
 
@@ -150,9 +150,15 @@ Use:
 Current behavior:
 
 - Textual_plus opens one workspace folder when it starts.
-- There is not yet an in-app "Open Folder" action.
+- You can switch folders in-app from the command palette.
 
-If you want a different folder, quit the app and relaunch it with the new path.
+To open a different folder without leaving the app:
+
+1. Press `Ctrl+K`.
+2. Run `Open folder`.
+3. Enter the target directory path.
+
+You can still relaunch the app directly on a target folder if you prefer.
 
 Example:
 
@@ -278,8 +284,6 @@ If the directory is wrong, quit Textual_plus and relaunch it on the correct fold
 
 These are known current limitations:
 
-- No in-app workspace switcher yet
-- No unsaved-changes quit prompt yet
 - Terminal behavior with `codex` still needs real interactive testing
 - Advanced editor features like search UI, split panes, and LSP are not built yet
 
@@ -287,8 +291,5 @@ These are known current limitations:
 
 The highest-value next additions are:
 
-- In-app "Open Folder"
-- Unsaved changes confirmation on quit
 - Terminal validation with `codex`
-- Search in file
 - Better tab UX

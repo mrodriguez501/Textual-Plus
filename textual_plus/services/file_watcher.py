@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 from watchdog.events import FileSystemEventHandler
 from watchdog.observers import Observer
@@ -46,7 +47,7 @@ class WorkspaceWatcher:
     ) -> None:
         self.root = root
         self._handler = WorkspaceChangeHandler(on_change, should_ignore=should_ignore)
-        self._observer: Observer | None = None
+        self._observer: Any | None = None
         self.last_error: str | None = None
 
     def start(self) -> None:

@@ -165,7 +165,6 @@ Build artifacts are written to `dist/` and copied with release docs into `releas
 
 ## Current Limitations
 
-- No in-app folder switcher yet
 - Terminal workflows still need more real-world testing
 
 ## License
