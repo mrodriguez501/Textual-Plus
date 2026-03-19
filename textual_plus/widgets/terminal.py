@@ -55,6 +55,7 @@ KEY_MAP = {
 }
 
 APP_SHORTCUTS = {
+    "ctrl+/",
     "ctrl+s",
     "ctrl+k",
     "ctrl+f",
@@ -406,7 +407,9 @@ class TerminalPane(Vertical, can_focus=True):
             return None
         if event.key.startswith("ctrl+") and len(event.key) == 6:
             letter = event.key[-1]
-            return chr(ord(letter.lower()) - 96)
+            if letter.isalpha():
+                return chr(ord(letter.lower()) - 96)
+            return None
         if event.key == "ctrl+space":
             return "\x00"
         if event.key.startswith("alt+") and event.character:

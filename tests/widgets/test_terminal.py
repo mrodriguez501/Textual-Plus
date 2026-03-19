@@ -25,6 +25,12 @@ def test_terminal_translate_key_preserves_app_shortcuts() -> None:
     assert pane._translate_key(events.Key("ctrl+t", None)) is None
 
 
+def test_terminal_translate_key_ignores_non_letter_ctrl_shortcuts() -> None:
+    pane = TerminalPane(Path("."))
+
+    assert pane._translate_key(events.Key("ctrl+/", None)) is None
+
+
 def test_terminal_translate_key_supports_alt_sequences() -> None:
     pane = TerminalPane(Path("."))
 

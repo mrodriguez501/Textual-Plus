@@ -47,6 +47,7 @@ from textual_plus.services.notifications import NotificationService
 from textual_plus.services.workspace import WorkspaceState
 from textual_plus.widgets.editor import EditorView
 from textual_plus.widgets.file_tree import FileTree
+from textual_plus.widgets.footer_actions_menu import FooterActionsMenu
 from textual_plus.widgets.status_bar import StatusBar
 from textual_plus.widgets.terminal import TerminalPane
 
@@ -144,6 +145,9 @@ class TextualPlusApp(App):
 
     def action_show_command_palette(self) -> None:
         self.controller.dispatch(ShowCommandPalette())
+
+    def action_show_footer_actions(self) -> None:
+        self.push_screen(FooterActionsMenu())
 
     def action_show_file_launcher(self) -> None:
         self.controller.dispatch(ShowFileLauncher())
