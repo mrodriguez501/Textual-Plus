@@ -41,6 +41,15 @@ Right now the app, widgets, and services are tightly coupled. A robust TUI shoul
 - Introduce a central store or coordinator for active workspace, active buffer, active terminal, and focus.
 - Add a fault boundary around each major pane.
 
+## Current Status
+
+- Completed: explicit `TreeComponent`, `EditorComponent`, and `TerminalComponent` facades remain the ownership boundary for the three major panes.
+- Completed: `AppState` continues to own shared cross-component state and health information.
+- Completed: typed app commands and a central command bus now route app actions and widget-originated events through a dispatcher instead of ad hoc direct calls.
+- Completed: notifications and diagnostics reporting are centralized behind a notification service rather than being spread across app methods.
+- Completed: component startup and shutdown hooks are standardized in the controller lifecycle.
+- Completed: regression tests cover command dispatch and notification behavior alongside the existing component fault-isolation tests.
+
 ## Deliverables
 
 - A documented component architecture.

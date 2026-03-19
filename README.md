@@ -33,30 +33,35 @@ It provides:
 
 ## Installation
 
-Clone the repo and run the installer from the project root:
+The canonical install path is the package metadata in `pyproject.toml`.
+
+Install the current checkout:
 
 ```bash
 git clone git@github.com:mrodriguez501/Textual-Plus.git
 cd Textual-Plus
+python3 -m pip install .
+```
+
+Install the development toolchain used by the quality gate:
+
+```bash
+python3 -m pip install -e ".[dev]"
+```
+
+Run tests only:
+
+```bash
+python3 -m pip install -e ".[test]"
+```
+
+Optional convenience installer:
+
+```bash
 ./install_textual_plus.sh
 ```
 
-The installer will:
-
-- create a local virtual environment in `.venv`
-- install dependencies
-- install the package
-- create launchers in `~/.local/bin`
-- add `~/.local/bin` to your shell `PATH`
-- add `alias tp="textual-plus"` to your shell profile
-
-After installation, reload your shell:
-
-```bash
-source ~/.bashrc
-```
-
-If you use a different shell profile, source that file instead.
+That script creates a project-local virtual environment and drop-in launchers at `~/.local/bin/textual-plus` and `~/.local/bin/tp`, but it no longer edits your shell profile. Add `~/.local/bin` to `PATH` yourself if you want those launchers globally available.
 
 ## Launching
 
@@ -124,6 +129,63 @@ Terminal features:
 - return to editor with `Ctrl+E`
 - return to tree with `Ctrl+O`
 
+## System Architecture
+
+The upgraded app is organized around a small set of UI components coordinated by an app controller and command bus.
+
+```text
+                         +----------------------+
+                         |    TextualPlusApp    |
+                         | app shell + bindings |
+                         +----------+-----------+
+                                    |
+                                    v
+                         +----------------------+
+                         |    AppController     |
+                         | command routing      |
+                         | startup / shutdown   |
+                         | workspace switching  |
+                         +---+--------------+---+
+                             |              |
+                  commands    |              | diagnostics / status
+                             v              v
+                   +----------------+   +----------------------+
+                   |   CommandBus    |   | NotificationService |
+                   +----------------+   +----------+-----------+
+                                                 |
+                                                 v
+                                       +----------------------+
+                                       |  StatusBar + Logs    |
+                                       +----------------------+
+
+      +------------------+      +------------------+      +------------------+
+      |     FileTree     |<---->|    EditorView    |<---->|   TerminalPane   |
+      | workspace view   |      | buffers / saves  |      | PTY tabs / render|
+      | context actions  |      | search / dirty   |      | shell-safe paste |
+      +--------+---------+      +--------+---------+      +---------+--------+
+               |                         |                          |
+               v                         v                          v
+      +------------------+      +------------------+      +------------------+
+      | WorkspaceState   |      | Buffer models    |      | TerminalSession  |
+      | path rules       |      | disk state       |      | PTY lifecycle    |
+      | recent files     |      | save guards      |      | resize / exit    |
+      +--------+---------+      +------------------+      +---------+--------+
+               |                                                        |
+               v                                                        v
+      +------------------+                                     +------------------+
+      | WorkspaceWatcher |------------------------------------>| TerminalBuffer   |
+      | file events      |         refresh / state sync        | render state     |
+      +------------------+                                     +------------------+
+```
+
+Interaction flow:
+
+- `TextualPlusApp` owns the shell, keybindings, startup, and shutdown.
+- `AppController` translates app actions into safe component operations and keeps workspace-wide state coherent.
+- `FileTree`, `EditorView`, and `TerminalPane` are isolated UI components; failures in one path are reported instead of taking down the whole app.
+- `WorkspaceWatcher` and terminal callbacks feed changes back through guarded controller/app paths so refreshes and failures stay visible.
+- `NotificationService` and diagnostics keep user-facing status messages and error summaries synchronized.
+
 ## Development
 
 Run from source:
@@ -132,10 +194,22 @@ Run from source:
 python3 -m textual_plus
 ```
 
-Run tests:
+Install development tooling:
 
 ```bash
-python3 -m pytest
+python3 -m pip install -e ".[dev]"
+```
+
+Install the test-only toolchain:
+
+```bash
+python3 -m pip install -e ".[test]"
+```
+
+Run the full local quality gate:
+
+```bash
+./scripts/check.sh
 ```
 
 Build a release bundle:
@@ -144,13 +218,12 @@ Build a release bundle:
 ./scripts/package_release.sh
 ```
 
+Build artifacts are written to `dist/` and copied with release docs into `release/textual-plus/`.
+
 ## Current Limitations
 
-- No save-as flow yet
-- No unsaved-changes prompt on quit
-- No in-app folder switcher yet
 - Terminal workflows still need more real-world testing
 
 ## License
 
-Add a license file if you plan to distribute the project publicly.
+MIT. See `LICENSE`.

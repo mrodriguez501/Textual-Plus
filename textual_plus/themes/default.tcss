@@ -30,6 +30,14 @@ Screen {
     background: #111923;
 }
 
+#file-tree:focus,
+#file-tree:focus-within,
+#editor-pane:focus-within,
+#terminal-pane:focus,
+#terminal-pane:focus-within {
+    border: heavy #61afef;
+}
+
 #editor-tabs {
     height: 1;
     color: #d8e4ef;
@@ -40,6 +48,8 @@ Screen {
     height: auto;
     padding: 1 2;
     color: #90a4b8;
+    content-align: center middle;
+    text-style: italic;
 }
 
 #editor {
@@ -48,7 +58,8 @@ Screen {
 
 #terminal-pane {
     height: 12;
-    border: solid;
+    border: solid #35506b;
+    background: #0e1620;
 }
 
 #terminal-tabs {
@@ -63,4 +74,14 @@ Screen {
     height: 1;
     background: #17212c;
     color: #d7e0ea;
+}
+
+OptionList {
+    background: #111923;
+    border: solid #28445e;
+}
+
+OptionList > .option-list--option-highlighted {
+    background: #173250;
+    color: #f3f7fb;
 }

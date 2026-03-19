@@ -1,7 +1,6 @@
 import pyte
 
-from textual_plus.widgets.terminal import render_terminal_text
-from textual_plus.widgets.terminal import build_terminal_strips
+from textual_plus.widgets.terminal import build_terminal_strips, render_terminal_text
 
 
 def test_terminal_render_highlights_cursor_cell() -> None:

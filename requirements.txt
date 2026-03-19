@@ -6,4 +6,3 @@ tree-sitter-language-pack>=0.9.0,<0.10.0
 ptyprocess>=0.7.0,<1.0.0
 pyte>=0.8.2,<0.9.0
 watchdog>=6.0.0,<7.0.0
-pytest>=8.0.0,<9.0.0

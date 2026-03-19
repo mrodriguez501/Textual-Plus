@@ -36,6 +36,10 @@ class TerminalSession:
             return
 
         shell = os.environ.get("SHELL", "/bin/bash")
+        self.state = "starting"
+        if not self._validate_shell(shell):
+            on_exit(None)
+            return
         argv = [shell]
         shell_name = Path(shell).name
         if shell_name in {"bash", "zsh"}:
@@ -77,6 +81,20 @@ class TerminalSession:
             name=f"terminal-session:{self.cwd}",
         )
         self._reader.start()
+
+    def _validate_shell(self, shell: str) -> bool:
+        shell_path = Path(shell)
+        if not shell_path.exists():
+            self._alive = False
+            self.state = "crashed"
+            self.last_error = f"Configured shell does not exist: {shell}"
+            return False
+        if not os.access(shell_path, os.X_OK):
+            self._alive = False
+            self.state = "crashed"
+            self.last_error = f"Configured shell is not executable: {shell}"
+            return False
+        return True
 
     def _read_loop(
         self,
@@ -123,11 +141,23 @@ class TerminalSession:
     def close(self) -> None:
         self._alive = False
         self.state = "closing"
-        if self.process is not None and not self.process.closed:
-            try:
-                self.process.close(force=True)
-            except Exception:
-                pass
+        process = self.process
+        self.process = None
+        if process is not None and not process.closed:
+            closer = threading.Thread(
+                target=self._close_process,
+                args=(process,),
+                daemon=True,
+                name=f"terminal-close:{self.cwd}",
+            )
+            closer.start()
+            closer.join(timeout=0.5)
         if self._reader is not None and self._reader.is_alive():
             self._reader.join(timeout=0.5)
         self.state = "closed"
+
+    def _close_process(self, process: PtyProcessUnicode) -> None:
+        try:
+            process.close(force=True)
+        except Exception:
+            pass
