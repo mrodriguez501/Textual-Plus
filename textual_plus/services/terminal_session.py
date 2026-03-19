@@ -20,6 +20,10 @@ class TerminalSession:
         self.stream: pyte.Stream | None = None
         self._reader: threading.Thread | None = None
         self._alive = False
+        self.state = "idle"
+        self.last_error: str | None = None
+        self.exit_code: int | None = None
+        self.shell: str | None = None
 
     def start(
         self,
@@ -28,6 +32,9 @@ class TerminalSession:
         on_output: Callable[[str], None],
         on_exit: Callable[[int | None], None],
     ) -> None:
+        if self._alive and self.process is not None and self.process.isalive():
+            return
+
         shell = os.environ.get("SHELL", "/bin/bash")
         argv = [shell]
         shell_name = Path(shell).name
@@ -36,23 +43,38 @@ class TerminalSession:
 
         env = os.environ.copy()
         env.setdefault("TERM", "xterm-256color")
-        self.process = PtyProcessUnicode.spawn(
-            argv,
-            env=env,
-            cwd=str(self.cwd),
-            dimensions=(max(rows, 2), max(columns, 20)),
-        )
+        self.shell = shell
+        self.exit_code = None
+        self.last_error = None
         self.screen = pyte.HistoryScreen(
             max(columns, 20),
             max(rows, 2),
             history=self.scrollback,
         )
         self.stream = pyte.Stream(self.screen)
+
+        try:
+            self.process = PtyProcessUnicode.spawn(
+                argv,
+                env=env,
+                cwd=str(self.cwd),
+                dimensions=(max(rows, 2), max(columns, 20)),
+            )
+        except Exception as exc:
+            self.process = None
+            self._alive = False
+            self.state = "crashed"
+            self.last_error = f"{type(exc).__name__}: {exc}"
+            on_exit(None)
+            return
+
         self._alive = True
+        self.state = "active"
         self._reader = threading.Thread(
             target=self._read_loop,
             args=(on_output, on_exit),
             daemon=True,
+            name=f"terminal-session:{self.cwd}",
         )
         self._reader.start()
 
@@ -67,13 +89,26 @@ class TerminalSession:
                     chunk = self.process.read(4096)
                 except EOFError:
                     break
+                except Exception as exc:
+                    self.last_error = f"{type(exc).__name__}: {exc}"
+                    self.state = "crashed"
+                    break
                 if not chunk:
                     continue
-                on_output(chunk)
+                try:
+                    on_output(chunk)
+                except Exception:
+                    break
         finally:
             self._alive = False
             code = None if self.process is None else self.process.exitstatus
-            on_exit(code)
+            self.exit_code = code
+            if self.state != "crashed":
+                self.state = "exited"
+            try:
+                on_exit(code)
+            except Exception:
+                pass
 
     def feed(self, data: str) -> None:
         if self.process is not None and self.process.isalive():
@@ -87,5 +122,12 @@ class TerminalSession:
 
     def close(self) -> None:
         self._alive = False
-        if self.process is not None and self.process.isalive():
-            self.process.terminate(force=True)
+        self.state = "closing"
+        if self.process is not None and not self.process.closed:
+            try:
+                self.process.close(force=True)
+            except Exception:
+                pass
+        if self._reader is not None and self._reader.is_alive():
+            self._reader.join(timeout=0.5)
+        self.state = "closed"

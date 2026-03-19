@@ -1,12 +1,16 @@
 from __future__ import annotations
 
+import shlex
 from pathlib import Path
 
+from rich.segment import Segment
 from rich.text import Text
 from textual.app import ComposeResult
 from textual.containers import Vertical
+from textual.events import Key, MouseScrollDown, MouseScrollUp, Paste
 from textual.geometry import Size
-from textual.widgets import Static
+from textual.scroll_view import ScrollView
+from textual.strip import Strip
 
 from textual_plus.services.terminal_buffers import TerminalBuffer
 from textual_plus.services.terminal_session import TerminalSession
@@ -16,8 +20,10 @@ from textual_plus.widgets.terminal_tabs import TerminalTabs
 KEY_MAP = {
     "enter": "\r",
     "tab": "\t",
+    "shift+tab": "\x1b[Z",
     "backspace": "\x7f",
     "delete": "\x1b[3~",
+    "insert": "\x1b[2~",
     "escape": "\x1b",
     "up": "\x1b[A",
     "down": "\x1b[B",
@@ -27,6 +33,13 @@ KEY_MAP = {
     "end": "\x1b[F",
     "pageup": "\x1b[5~",
     "pagedown": "\x1b[6~",
+    "f1": "\x1bOP",
+    "f7": "\x1b[18~",
+    "f8": "\x1b[19~",
+    "f9": "\x1b[20~",
+    "f10": "\x1b[21~",
+    "f11": "\x1b[23~",
+    "f12": "\x1b[24~",
 }
 
 APP_SHORTCUTS = {
@@ -84,9 +97,109 @@ def render_terminal_text(
     return rendered
 
 
-class TerminalDisplay(Static):
+def build_terminal_strips(screen, viewport_height: int = 0) -> list[Strip]:
+    history_lines = list(screen.history.top)
+
+    live_rows = 1
+    for row_index, row in screen.buffer.items():
+        if any(char.data != " " for char in row.values()):
+            live_rows = max(live_rows, row_index + 1)
+    cursor = getattr(screen, "cursor", None)
+    if cursor is not None and not cursor.hidden:
+        live_rows = max(live_rows, cursor.y + 1)
+
+    strips: list[Strip] = []
+    total_rows = history_lines + [screen.buffer.get(row, {}) for row in range(live_rows)]
+
+    for row in total_rows:
+        line = _build_line_text(row)
+        strips.append(Strip([Segment(line)], max(len(line), 1)))
+
+    if not strips:
+        strips = [Strip.blank(1)]
+
+    if viewport_height > len(strips):
+        padding = [Strip.blank(1) for _ in range(viewport_height - len(strips))]
+        strips = padding + strips
+
+    return strips
+
+
+def _build_line_text(row: dict[int, object]) -> str:
+    last_column = 0
+    for column, char in row.items():
+        data = getattr(char, "data", " ")
+        if data != " ":
+            last_column = max(last_column, column + 1)
+
+    if last_column == 0:
+        return ""
+
+    return "".join(getattr(row.get(column), "data", " ") for column in range(last_column))
+
+
+class TerminalDisplay(ScrollView):
     def __init__(self) -> None:
         super().__init__(id="terminal-display")
+        self._strips: list[Strip] = [Strip.blank(1)]
+        self.last_render_error: str | None = None
+
+    def sync_terminal(self, terminal: TerminalBuffer | None, follow_output: bool) -> None:
+        if terminal is None:
+            self._strips = [Strip([Segment(" no terminal available ")], len(" no terminal available "))]
+            self.last_render_error = None
+            width = max((strip.cell_length for strip in self._strips), default=1)
+            self.virtual_size = Size(max(width, self.size.width, 1), max(len(self._strips), self.size.height, 1))
+            self.refresh()
+            return
+
+        screen = terminal.session.screen
+        if terminal.session.state == "crashed":
+            message = terminal.session.last_error or "terminal crashed"
+            self._strips = [Strip([Segment(f" terminal unavailable: {message} ")], max(len(message) + 23, 1))]
+            self.last_render_error = message
+        elif screen is None:
+            self._strips = [Strip([Segment(" starting terminal... ")], len(" starting terminal... "))]
+            self.last_render_error = None
+        else:
+            try:
+                self._strips = build_terminal_strips(screen, self.size.height)
+                self.last_render_error = None
+            except Exception as exc:
+                self.last_render_error = f"{type(exc).__name__}: {exc}"
+                self._strips = self._build_fallback_strips(screen, self.size.height)
+
+        width = max((strip.cell_length for strip in self._strips), default=1)
+        height = max(len(self._strips), self.size.height, 1)
+        self.virtual_size = Size(max(width, self.size.width, 1), height)
+        self.refresh()
+        if follow_output:
+            target_y = self.max_scroll_y
+            self.scroll_to(y=target_y, animate=False, force=True, immediate=True)
+
+    def render_line(self, y: int) -> Strip:
+        scroll_x = int(self.scroll_offset.x)
+        scroll_y = int(self.scroll_offset.y)
+        line_index = y + scroll_y
+
+        if line_index < 0 or line_index >= len(self._strips):
+            return Strip.blank(self.size.width, self.rich_style)
+
+        return self._strips[line_index].crop_extend(
+            scroll_x,
+            scroll_x + self.size.width,
+            self.rich_style,
+        )
+
+    def _build_fallback_strips(self, screen, viewport_height: int) -> list[Strip]:
+        lines = list(screen.display)
+        if not lines:
+            lines = [""]
+        strips = [Strip([Segment(line)], max(len(line), 1)) for line in lines]
+        if viewport_height > len(strips):
+            padding = [Strip.blank(1) for _ in range(viewport_height - len(strips))]
+            strips = padding + strips
+        return strips
 
 
 class TerminalPane(Vertical, can_focus=True):
@@ -97,6 +210,8 @@ class TerminalPane(Vertical, can_focus=True):
         self.terminals: list[TerminalBuffer] = []
         self.current_index = -1
         self._terminal_counter = 0
+        self._follow_output = True
+        self._mounted = False
         self.border_title = "terminal"
 
     def compose(self) -> ComposeResult:
@@ -118,10 +233,15 @@ class TerminalPane(Vertical, can_focus=True):
         return self.terminals[self.current_index]
 
     def on_mount(self) -> None:
-        self.new_terminal()
+        self._mounted = True
+        if not self.terminals:
+            self.new_terminal()
 
     def new_terminal(self) -> None:
+        if not self._mounted:
+            return
         columns, rows = self._terminal_dimensions()
+        app = self.app
         self._terminal_counter += 1
         buffer = TerminalBuffer(
             name=f"term {self._terminal_counter}",
@@ -129,15 +249,16 @@ class TerminalPane(Vertical, can_focus=True):
         )
         self.terminals.append(buffer)
         self.current_index = len(self.terminals) - 1
+        self._follow_output = True
         buffer.session.start(
             columns=columns,
             rows=rows,
-            on_output=lambda data, target=buffer: self.app.call_from_thread(
+            on_output=lambda data, target=buffer: app.call_from_thread(
                 self._ingest_output,
                 target,
                 data,
             ),
-            on_exit=lambda code, target=buffer: self.app.call_from_thread(
+            on_exit=lambda code, target=buffer: app.call_from_thread(
                 self._handle_exit,
                 target,
                 code,
@@ -150,6 +271,7 @@ class TerminalPane(Vertical, can_focus=True):
         if len(self.terminals) < 2:
             return
         self.current_index = (self.current_index + 1) % len(self.terminals)
+        self._follow_output = True
         self._update_tabs()
         self._refresh_display()
 
@@ -157,6 +279,7 @@ class TerminalPane(Vertical, can_focus=True):
         if len(self.terminals) < 2:
             return
         self.current_index = (self.current_index - 1) % len(self.terminals)
+        self._follow_output = True
         self._update_tabs()
         self._refresh_display()
 
@@ -170,6 +293,7 @@ class TerminalPane(Vertical, can_focus=True):
             self.new_terminal()
             return
         self.current_index = min(self.current_index, len(self.terminals) - 1)
+        self._follow_output = True
         self._update_tabs()
         self._refresh_display()
 
@@ -188,22 +312,29 @@ class TerminalPane(Vertical, can_focus=True):
             self._refresh_display()
 
     def _refresh_display(self) -> None:
-        self.display_widget.update(self._render_current_terminal())
+        try:
+            self.display_widget.sync_terminal(self.current_terminal, self._follow_output)
+        except Exception as exc:
+            self.border_subtitle = "terminal degraded"
+            self.app.call_later(self.app.status_bar.set_status, f"Terminal render degraded: {type(exc).__name__}")
+            return
+
+        current = self.current_terminal
+        if current is not None and current.session.state == "crashed":
+            self.border_subtitle = "terminal degraded"
+            self.app.call_later(
+                self.app.status_bar.set_status,
+                f"Terminal unavailable: {current.session.last_error or 'startup failed'}",
+            )
+        elif self.display_widget.last_render_error is not None:
+            self.border_subtitle = "terminal degraded"
+            self.app.call_later(
+                self.app.status_bar.set_status,
+                f"Terminal fallback active: {self.display_widget.last_render_error}",
+            )
+        else:
+            self.border_subtitle = None
         self.refresh()
-
-    def _render_current_terminal(self) -> Text:
-        terminal = self.current_terminal
-        if terminal is None or terminal.session.screen is None:
-            return Text(" starting terminal... ")
-
-        screen = terminal.session.screen
-        cursor = getattr(screen, "cursor", None)
-        lines = [line.rstrip() for line in screen.display]
-        return render_terminal_text(
-            lines,
-            getattr(cursor, "x", None),
-            getattr(cursor, "y", None),
-        )
 
     def _update_tabs(self) -> None:
         self.tabs.update_tabs(self.terminals, self.current_index)
@@ -214,7 +345,7 @@ class TerminalPane(Vertical, can_focus=True):
             terminal.session.resize(columns, rows)
         self._refresh_display()
 
-    def on_key(self, event) -> None:
+    def on_key(self, event: Key) -> None:
         terminal = self.current_terminal
         if terminal is None:
             return
@@ -223,16 +354,43 @@ class TerminalPane(Vertical, can_focus=True):
         if payload is None:
             return
 
+        self._follow_output = True
         terminal.session.feed(payload)
         event.stop()
         event.prevent_default()
 
-    def _translate_key(self, event) -> str | None:
-        if event.key in APP_SHORTCUTS:
+    def on_mouse_scroll_up(self, event: MouseScrollUp) -> None:
+        self._follow_output = False
+        self.display_widget.scroll_relative(y=-1, animate=False, immediate=True)
+        event.stop()
+        event.prevent_default()
+
+    def on_mouse_scroll_down(self, event: MouseScrollDown) -> None:
+        self.display_widget.scroll_relative(y=1, animate=False, immediate=True)
+        self._follow_output = self.display_widget.scroll_y >= self.display_widget.max_scroll_y
+        event.stop()
+        event.prevent_default()
+
+    def on_paste(self, event: Paste) -> None:
+        terminal = self.current_terminal
+        if terminal is None:
+            return
+
+        self._follow_output = True
+        terminal.session.feed(event.text)
+        event.stop()
+        event.prevent_default()
+
+    def _translate_key(self, event: Key) -> str | None:
+        if any(alias in APP_SHORTCUTS for alias in event.aliases):
             return None
         if event.key.startswith("ctrl+") and len(event.key) == 6:
             letter = event.key[-1]
             return chr(ord(letter.lower()) - 96)
+        if event.key == "ctrl+space":
+            return "\x00"
+        if event.key.startswith("alt+") and event.character:
+            return f"\x1b{event.character}"
         if event.key in KEY_MAP:
             return KEY_MAP[event.key]
         if event.character:
@@ -243,7 +401,21 @@ class TerminalPane(Vertical, can_focus=True):
         for terminal in self.terminals:
             terminal.session.close()
 
+    def on_unmount(self) -> None:
+        self._mounted = False
+        self.close_session()
+
+    def insert_text(self, text: str) -> bool:
+        terminal = self.current_terminal
+        if terminal is None:
+            return False
+        self._follow_output = True
+        terminal.session.feed(text)
+        return True
+
+    def add_path(self, path: str) -> bool:
+        return self.insert_text(f"{shlex.quote(path)} ")
+
     def _terminal_dimensions(self, size: Size | None = None) -> tuple[int, int]:
         current_size = size or self.display_widget.size
-        content_size = getattr(self.display_widget, "content_size", None)
-        return compute_terminal_dimensions(current_size, content_size)
+        return compute_terminal_dimensions(current_size)

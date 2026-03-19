@@ -71,6 +71,14 @@ class EditorView(Vertical):
     def focus_editor(self) -> None:
         self.editor.focus()
 
+    def insert_text(self, text: str) -> bool:
+        buffer = self.current_buffer
+        if buffer is None:
+            return False
+        self.editor.insert(text)
+        self.focus_editor()
+        return True
+
     def open_path(self, path: Path) -> None:
         for index, buffer in enumerate(self.buffers):
             if buffer.path == path:
@@ -112,6 +120,24 @@ class EditorView(Vertical):
         self.current_index = min(self.current_index, len(self.buffers) - 1)
         self._switch_to(self.current_index)
         self.post_message(self.EditorStatus(f"Closed {buffer.name}"))
+
+    def close_path(self, path: Path) -> None:
+        for index, buffer in enumerate(self.buffers):
+            if buffer.path != path:
+                continue
+            self.buffers.pop(index)
+            if not self.buffers:
+                self.current_index = -1
+                self._show_empty_state()
+                return
+            if index < self.current_index:
+                self.current_index -= 1
+            elif index == self.current_index:
+                self.current_index = min(index, len(self.buffers) - 1)
+                self._switch_to(self.current_index)
+                return
+            self.tabs.update_tabs(self.buffers, self.current_index)
+            return
 
     def next_buffer(self) -> None:
         if len(self.buffers) < 2:

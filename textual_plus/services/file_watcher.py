@@ -27,13 +27,23 @@ class WorkspaceWatcher:
         self.root = root
         self._handler = WorkspaceChangeHandler(on_change)
         self._observer: Observer | None = None
+        self.last_error: str | None = None
 
     def start(self) -> None:
         if self._observer is not None:
             return
         observer = Observer()
-        observer.schedule(self._handler, str(self.root), recursive=True)
-        observer.start()
+        try:
+            observer.schedule(self._handler, str(self.root), recursive=True)
+            observer.start()
+        except Exception as exc:
+            self.last_error = f"{type(exc).__name__}: {exc}"
+            try:
+                observer.stop()
+            except Exception:
+                pass
+            raise
+        self.last_error = None
         self._observer = observer
 
     def stop(self, timeout: float = 1.0) -> None:
@@ -41,5 +51,7 @@ class WorkspaceWatcher:
         if observer is None:
             return
         self._observer = None
-        observer.stop()
-        observer.join(timeout=timeout)
+        try:
+            observer.stop()
+        finally:
+            observer.join(timeout=timeout)
