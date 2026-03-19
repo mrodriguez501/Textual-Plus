@@ -10,6 +10,7 @@ from textual.widgets import Footer
 from textual_plus.config import AppConfig, resolve_workspace
 from textual_plus.keymap import BINDINGS
 from textual_plus.services.app_controller import AppController
+from textual_plus.services.diagnostics import AppDiagnostics, DiagnosticRecord
 from textual_plus.services.file_watcher import WorkspaceWatcher
 from textual_plus.services.workspace import WorkspaceState
 from textual_plus.widgets.editor import EditorView
@@ -26,6 +27,7 @@ class TextualPlusApp(App):
         super().__init__()
         self.config = config
         self.workspace = WorkspaceState(root=config.workspace)
+        self.diagnostics = AppDiagnostics(config.workspace, log_dir=config.log_dir)
         self._workspace_watcher: WorkspaceWatcher | None = None
         self._tree_refresh_pending = False
         self.controller = AppController(self)
@@ -69,7 +71,7 @@ class TextualPlusApp(App):
     def on_mount(self) -> None:
         self.title = "Textual_plus"
         self.sub_title = str(self.config.workspace)
-        self.status_bar.set_status(f"Workspace: {self.config.workspace}")
+        self.set_status(f"Workspace: {self.config.workspace}")
         if self.config.watch_workspace:
             self._workspace_watcher = WorkspaceWatcher(
                 self.config.workspace,
@@ -78,7 +80,12 @@ class TextualPlusApp(App):
             try:
                 self._workspace_watcher.start()
             except Exception as exc:
-                self.status_bar.set_status(f"Workspace watcher unavailable: {type(exc).__name__}")
+                self.report_exception(
+                    component="watcher",
+                    action="start workspace watcher",
+                    exc=exc,
+                    status_text=f"Workspace watcher unavailable: {type(exc).__name__}",
+                )
 
     def on_directory_tree_file_selected(self, event: FileTree.FileSelected) -> None:
         self.controller.handle_file_selected(Path(event.path))
@@ -184,6 +191,60 @@ class TextualPlusApp(App):
 
     def on_unmount(self) -> None:
         self.controller.shutdown()
+
+    def set_status(self, text: str) -> None:
+        status_bar = self._get_status_bar()
+        if status_bar is not None:
+            status_bar.set_status(text)
+        self._refresh_diagnostics_surface()
+
+    def report_warning(
+        self,
+        component: str,
+        action: str,
+        message: str,
+        *,
+        path: Path | None = None,
+        status_text: str | None = None,
+    ) -> DiagnosticRecord:
+        record = self.diagnostics.warning(component, action, message, path=path)
+        if status_text is not None:
+            status_bar = self._get_status_bar()
+            if status_bar is not None:
+                status_bar.set_status(status_text)
+        self._refresh_diagnostics_surface()
+        return record
+
+    def report_exception(
+        self,
+        component: str,
+        action: str,
+        exc: Exception,
+        *,
+        path: Path | None = None,
+        fatal: bool = False,
+        status_text: str | None = None,
+    ) -> DiagnosticRecord:
+        record = self.diagnostics.exception(component, action, exc, path=path, fatal=fatal)
+        if status_text is not None:
+            status_bar = self._get_status_bar()
+            if status_bar is not None:
+                status_bar.set_status(status_text)
+        self._refresh_diagnostics_surface()
+        return record
+
+    def _refresh_diagnostics_surface(self) -> None:
+        status_bar = self._get_status_bar()
+        if status_bar is None:
+            return
+        if hasattr(status_bar, "set_diagnostics"):
+            status_bar.set_diagnostics(self.diagnostics.summary())
+
+    def _get_status_bar(self) -> StatusBar | None:
+        try:
+            return self.status_bar
+        except Exception:
+            return None
 
 
 def build_arg_parser() -> argparse.ArgumentParser:

@@ -71,7 +71,12 @@ class BaseComponent:
             callback()
         except Exception as exc:
             self.component_state.mark_failed(exc)
-            self.app.status_bar.set_status(f"{action_name} failed: {type(exc).__name__}")
+            self.app.report_exception(
+                component=self.name,
+                action=action_name,
+                exc=exc,
+                status_text=f"{action_name} failed: {type(exc).__name__}",
+            )
             return False
         self.component_state.recover()
         return True
@@ -87,11 +92,11 @@ class TreeComponent(BaseComponent):
 
     def focus(self) -> None:
         self.widget.focus()
-        self.app.status_bar.set_status("Focus: file tree")
+        self.app.set_status("Focus: file tree")
 
     def reload(self) -> None:
         self.widget.reload_root()
-        self.app.status_bar.set_status("Reloaded file tree")
+        self.app.set_status("Reloaded file tree")
 
     def set_active_path(self, path: Path | None) -> None:
         self.widget.set_active_path(path)
@@ -114,7 +119,7 @@ class EditorComponent(BaseComponent):
 
     def focus(self) -> None:
         self.widget.focus_editor()
-        self.app.status_bar.set_status("Focus: editor")
+        self.app.set_status("Focus: editor")
 
     def open_path(self, path: Path) -> None:
         self.widget.open_path(path)
@@ -123,13 +128,13 @@ class EditorComponent(BaseComponent):
         self.app.controller.tree.set_active_path(buffer.path)
         if buffer.path is not None:
             self.state.workspace.remember(buffer.path)
-            self.app.status_bar.set_status(f"Editing: {buffer.path}")
+            self.app.set_status(f"Editing: {buffer.path}")
         else:
-            self.app.status_bar.set_status("Editing untitled buffer")
+            self.app.set_status("Editing untitled buffer")
 
     def buffer_saved(self, buffer: Buffer) -> None:
         if buffer.path is not None:
-            self.app.status_bar.set_status(f"Saved: {buffer.path}")
+            self.app.set_status(f"Saved: {buffer.path}")
 
     def save_current(self) -> None:
         self.widget.save_current()
@@ -182,7 +187,7 @@ class EditorComponent(BaseComponent):
         return self.widget.has_focus_within
 
     def show_status(self, text: str) -> None:
-        self.app.status_bar.set_status(text)
+        self.app.set_status(text)
 
     def set_terminal_fullscreen(self, enabled: bool) -> None:
         self.state.terminal_fullscreen = enabled
@@ -206,16 +211,16 @@ class TerminalComponent(BaseComponent):
     def focus(self) -> None:
         self.widget.focus()
         if self.state.terminal_fullscreen:
-            self.app.status_bar.set_status("Focus: terminal fullscreen")
+            self.app.set_status("Focus: terminal fullscreen")
         else:
-            self.app.status_bar.set_status("Focus: terminal")
+            self.app.set_status("Focus: terminal")
 
     def toggle_visibility(self) -> None:
         if self.widget.display and self.state.terminal_fullscreen:
             self.set_fullscreen(False)
         self.widget.display = not self.widget.display
         state = "shown" if self.widget.display else "hidden"
-        self.app.status_bar.set_status(f"Terminal {state}")
+        self.app.set_status(f"Terminal {state}")
 
     def toggle_focus_mode(self) -> None:
         self.set_fullscreen(not self.state.terminal_fullscreen)
@@ -227,36 +232,36 @@ class TerminalComponent(BaseComponent):
         self.widget.focus()
         current = self.widget.current_terminal
         name = "terminal" if current is None else current.name
-        self.app.status_bar.set_status(f"Opened {name}")
+        self.app.set_status(f"Opened {name}")
 
     def next_terminal(self) -> None:
         self.widget.next_terminal()
         current = self.widget.current_terminal
         if current is not None:
-            self.app.status_bar.set_status(f"Terminal: {current.name}")
+            self.app.set_status(f"Terminal: {current.name}")
 
     def previous_terminal(self) -> None:
         self.widget.previous_terminal()
         current = self.widget.current_terminal
         if current is not None:
-            self.app.status_bar.set_status(f"Terminal: {current.name}")
+            self.app.set_status(f"Terminal: {current.name}")
 
     def close_current(self) -> None:
         closing = self.widget.current_terminal
         self.widget.close_current_terminal()
         current = self.widget.current_terminal
         if current is None:
-            self.app.status_bar.set_status("Closed terminal")
+            self.app.set_status("Closed terminal")
         elif closing is not None:
-            self.app.status_bar.set_status(f"Closed {closing.name}; focus: {current.name}")
+            self.app.set_status(f"Closed {closing.name}; focus: {current.name}")
 
     def restart_current(self) -> None:
         if self.widget.restart_current_terminal():
             current = self.widget.current_terminal
             name = "terminal" if current is None else current.name
-            self.app.status_bar.set_status(f"Restarted {name}")
+            self.app.set_status(f"Restarted {name}")
             return
-        self.app.status_bar.set_status("Unable to restart terminal")
+        self.app.set_status("Unable to restart terminal")
 
     def insert_text(self, text: str) -> bool:
         return self.widget.insert_text(text)
@@ -370,28 +375,28 @@ class AppController:
         try:
             delete_file(path)
         except ValueError as exc:
-            self.app.status_bar.set_status(str(exc))
+            self.app.report_warning("tree", "delete file", str(exc), path=path, status_text=str(exc))
             return
         self.editor.close_path(path, force=True)
         self.tree.widget.reload_root()
-        self.app.status_bar.set_status(f"Deleted: {relative_workspace_path(self.state.workspace.root, path)}")
+        self.app.set_status(f"Deleted: {relative_workspace_path(self.state.workspace.root, path)}")
 
     def _copy_relative_path(self, path: Path) -> None:
         relative_path = relative_workspace_path(self.state.workspace.root, path)
         self.state.copied_relative_path = relative_path
         self.app.copy_to_clipboard(relative_path)
-        self.app.status_bar.set_status(f"Copied relative path: {relative_path}")
+        self.app.set_status(f"Copied relative path: {relative_path}")
 
     def _paste_relative_path(self, path: Path) -> None:
         relative_path = self.state.copied_relative_path or relative_workspace_path(self.state.workspace.root, path)
         if self.editor.has_focus_within and self.editor.insert_text(relative_path):
-            self.app.status_bar.set_status(f"Pasted relative path into editor: {relative_path}")
+            self.app.set_status(f"Pasted relative path into editor: {relative_path}")
             return
         if self.terminal.insert_text(relative_path):
             self.app.terminal.focus()
-            self.app.status_bar.set_status(f"Pasted relative path into terminal: {relative_path}")
+            self.app.set_status(f"Pasted relative path into terminal: {relative_path}")
             return
-        self.app.status_bar.set_status(f"No target available for: {relative_path}")
+        self.app.set_status(f"No target available for: {relative_path}")
 
     def _add_path_to_terminal(self, path: Path) -> None:
         relative_path = relative_workspace_path(self.state.workspace.root, path)
@@ -399,15 +404,19 @@ class AppController:
         self.app.terminal.display = True
         if self.terminal.add_path(relative_path):
             self.app.terminal.focus()
-            self.app.status_bar.set_status(f"Added to terminal: {relative_path}")
+            self.app.set_status(f"Added to terminal: {relative_path}")
             return
-        self.app.status_bar.set_status(f"Unable to add to terminal: {relative_path}")
+        self.app.set_status(f"Unable to add to terminal: {relative_path}")
 
     def request_tree_refresh(self) -> None:
         try:
             self.app.call_from_thread(self.schedule_tree_refresh)
         except RuntimeError:
-            pass
+            self.app.report_warning(
+                "watcher",
+                "request tree refresh",
+                "Tree refresh request dropped because the app is shutting down.",
+            )
 
     def schedule_tree_refresh(self) -> None:
         if self.app._tree_refresh_pending:
@@ -479,11 +488,11 @@ class AppController:
             try:
                 delete_file(path)
             except ValueError as exc:
-                self.app.status_bar.set_status(str(exc))
+                self.app.report_warning("tree", "delete file", str(exc), path=path, status_text=str(exc))
                 return
             self.editor.close_path(path, force=True)
             self.tree.widget.reload_root()
-            self.app.status_bar.set_status(f"Deleted: {relative_workspace_path(self.state.workspace.root, path)}")
+            self.app.set_status(f"Deleted: {relative_workspace_path(self.state.workspace.root, path)}")
 
     def _confirm_quit_dirty_buffers(self, dirty_buffers: list[str]) -> None:
         names = ", ".join(dirty_buffers[:3])

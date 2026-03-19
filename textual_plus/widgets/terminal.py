@@ -212,6 +212,7 @@ class TerminalPane(Vertical, can_focus=True):
         self._terminal_counter = 0
         self._follow_output = True
         self._mounted = False
+        self._last_issue_key: tuple[str, str] | None = None
         self.border_title = "terminal"
 
     def compose(self) -> ComposeResult:
@@ -315,46 +316,99 @@ class TerminalPane(Vertical, can_focus=True):
             self._refresh_display()
 
     def _start_buffer_session(self, buffer: TerminalBuffer, columns: int, rows: int) -> None:
-        app = self.app
         buffer.session.start(
             columns=columns,
             rows=rows,
-            on_output=lambda data, target=buffer: app.call_from_thread(
+            on_output=lambda data, target=buffer: self._dispatch_session_callback(
+                "terminal output",
                 self._ingest_output,
                 target,
                 data,
             ),
-            on_exit=lambda code, target=buffer: app.call_from_thread(
+            on_exit=lambda code, target=buffer: self._dispatch_session_callback(
+                "terminal exit",
                 self._handle_exit,
                 target,
                 code,
             ),
         )
 
+    def _dispatch_session_callback(self, action: str, callback, *args) -> None:
+        try:
+            self.app.call_from_thread(self._run_session_callback, action, callback, *args)
+        except RuntimeError:
+            self.app.report_warning(
+                "terminal",
+                action,
+                "Terminal callback dropped because the app is shutting down.",
+            )
+
+    def _run_session_callback(self, action: str, callback, *args) -> None:
+        try:
+            callback(*args)
+        except Exception as exc:
+            self.app.report_exception(
+                "terminal",
+                action,
+                exc,
+                status_text=f"{action} failed: {type(exc).__name__}",
+            )
+
     def _refresh_display(self) -> None:
         try:
             self.display_widget.sync_terminal(self.current_terminal, self._follow_output)
         except Exception as exc:
             self.border_subtitle = "terminal degraded"
-            self.app.call_later(self.app.status_bar.set_status, f"Terminal render degraded: {type(exc).__name__}")
+            self._report_terminal_issue(
+                "render-exception",
+                f"{type(exc).__name__}: {exc}",
+                lambda: self.app.report_exception(
+                    "terminal",
+                    "render terminal",
+                    exc,
+                    status_text=f"Terminal render degraded: {type(exc).__name__}",
+                ),
+            )
             return
 
         current = self.current_terminal
         if current is not None and current.session.state == "crashed":
             self.border_subtitle = "terminal degraded"
-            self.app.call_later(
-                self.app.status_bar.set_status,
-                f"Terminal unavailable: {current.session.last_error or 'startup failed'}",
+            message = current.session.last_error or "startup failed"
+            self._report_terminal_issue(
+                "session-crashed",
+                message,
+                lambda: self.app.report_warning(
+                    "terminal",
+                    "terminal session crashed",
+                    message,
+                    status_text=f"Terminal unavailable: {message}",
+                ),
             )
         elif self.display_widget.last_render_error is not None:
             self.border_subtitle = "terminal degraded"
-            self.app.call_later(
-                self.app.status_bar.set_status,
-                f"Terminal fallback active: {self.display_widget.last_render_error}",
+            message = self.display_widget.last_render_error
+            self._report_terminal_issue(
+                "render-fallback",
+                message,
+                lambda: self.app.report_warning(
+                    "terminal",
+                    "terminal fallback render",
+                    message,
+                    status_text=f"Terminal fallback active: {message}",
+                ),
             )
         else:
             self.border_subtitle = None
+            self._last_issue_key = None
         self.refresh()
+
+    def _report_terminal_issue(self, kind: str, message: str, reporter) -> None:
+        issue_key = (kind, message)
+        if self._last_issue_key == issue_key:
+            return
+        self._last_issue_key = issue_key
+        reporter()
 
     def _update_tabs(self) -> None:
         self.tabs.update_tabs(self.terminals, self.current_index)
